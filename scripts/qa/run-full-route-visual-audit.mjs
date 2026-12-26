@@ -22,7 +22,7 @@ const viewports = [
   { name: 'desktop', width: 1440, height: 1000 },
   { name: 'mobile', width: 390, height: 844 },
 ];
-const publicPatterns = new Set([
+const signedOutOnly = new Set([
   '/login', '/signup', '/forgot-password', '/reset-password', '/logout', '/auth/continue', '/auth/handoff',
 ]);
 
@@ -36,6 +36,14 @@ function slug(value) {
 
 function readRoutePatterns(source) {
   return [...source.matchAll(/\{ path: '([^']+)'/g)].map((match) => match[1]);
+}
+
+function guestRoutes(source, routes) {
+  const protectedPatterns = new Set(
+    [...source.matchAll(/\{ path: '([^']+)', element: protectedRoute\(/g)].map((match) => match[1])
+  );
+  return routes.filter(({ pattern, variant }) => !protectedPatterns.has(pattern)
+    && !signedOutOnly.has(pattern) && variant !== 'edit');
 }
 
 async function sample(collection, query = {}) {
@@ -251,6 +259,8 @@ function expandedRoutes(patterns, fixture) {
     const pattern = `/${kind}s/create`;
     routes.push({ pattern, variant: 'edit', route: `${pattern}?id=${fixture[kind]._id}` });
   }
+  routes.push({ pattern: '/search', variant: 'results', route: `/search?q=${encodeURIComponent(fixture.topic.title)}` });
+  routes.push({ pattern: '/admin/system-operations', variant: 'alerts', route: '/admin/system-operations?tab=alerts' });
   return routes;
 }
 
@@ -380,7 +390,8 @@ async function inspectRoute(page, item, viewport, index, authenticated) {
   if (observation.overflow > 1) issues.push(`horizontal overflow ${observation.overflow}px`);
   if (observation.logoOverlap) issues.push('navigation overlaps the brand logo');
   if (observation.titleObscured) issues.push('fixed navigation obscures the page title');
-  const expectedSection = item.pattern.endsWith('/discussion') ? 'Comments'
+  const expectedSection = item.variant === 'alerts' ? 'Events & alerts'
+    : item.pattern.endsWith('/discussion') ? 'Comments'
     : item.pattern.endsWith('/:id/answers') ? 'Answers'
       : item.pattern === '/admin/db-backup' ? 'Backups' : '';
   if (expectedSection && !observation.activeSection?.startsWith(expectedSection)) {
@@ -455,6 +466,7 @@ async function main() {
   try {
     fixture = await createFixtures(connection);
     const routes = expandedRoutes(patterns, fixture);
+    const guest = guestRoutes(source, routes);
     browser = await chromium.launch({
       channel: browserChannel,
       headless,
@@ -467,10 +479,13 @@ async function main() {
       const publicPage = await publicContext.newPage();
       for (let index = 0; index < routes.length; index += 1) {
         const item = routes[index];
-        const authenticated = !publicPatterns.has(item.pattern);
+        const authenticated = !signedOutOnly.has(item.pattern);
         results.push(await inspectRoute(authenticated ? authPage : publicPage, item, viewport.name, index, authenticated));
       }
       await authContext.close();
+      for (const [index, item] of guest.entries()) {
+        results.push(await inspectRoute(publicPage, item, viewport.name, routes.length + index, false));
+      }
       await publicContext.close();
     }));
     results.push(...await inspectTenantShell(browser));
@@ -493,6 +508,7 @@ async function main() {
     routePatterns: patterns.length,
     coveredPatterns: coveredPatterns.size,
     renders: results.length,
+    signedOutRenders: results.filter((item) => !item.authenticated).length,
     tenantHostResolution: { hostname: 'fixthephilippines.org', forcedAddress: '127.0.0.1', productionContacted: false },
     issueCount: issueResults.length,
     issues: issueResults.map((result) => ({ pattern: result.pattern, variant: result.variant, viewport: result.viewport, issues: result.issues })),
