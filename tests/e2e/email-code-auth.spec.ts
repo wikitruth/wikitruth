@@ -84,5 +84,13 @@ test.describe('email-code authentication', () => {
     const standardPanel = page.locator('#sessions');
     await expect(standardPanel).toContainText('Email code');
     await expect(standardPanel).not.toContainText('Remembered');
+
+    const tenant = new URL(String(process.env.EMAIL_AUTH_CANONICAL_ORIGIN));
+    tenant.hostname = 'fixthephilippines.org';
+    await page.goto(`${tenant.origin}/login?returnUrl=%2Fcivic%2Fprojects`);
+    await page.getByRole('link', { name: 'Continue with email on Wikitruth' }).click();
+    await expect(page).toHaveURL(`${tenant.origin}/civic/projects`);
+    await expect(page.locator('body')).toHaveAttribute('data-application', 'fixtheph');
+    await expect(page.getByRole('button', { name: `Account menu for ${username}` })).toBeVisible();
   });
 });

@@ -45,6 +45,25 @@ export function safeReturnUrl(value: string | null | undefined): string {
   return isSafeInternalReturnUrl(candidate) ? candidate : '/';
 }
 
+export function authDestinations(params: URLSearchParams, currentOrigin: string) {
+  const requested = params.get('returnUrl');
+  const returnUrl = safeReturnUrl(requested);
+  const targetOrigin = (params.get('targetOrigin') || params.get('tenantOrigin') || '').trim();
+  const tenant = targetOrigin && targetOrigin !== currentOrigin;
+  // Only the server can approve a tenant. Never navigate to the query value directly.
+  const next = new URLSearchParams();
+  if (tenant) next.set('targetOrigin', targetOrigin);
+  if (tenant || isSafeInternalReturnUrl(requested)) next.set('returnUrl', returnUrl);
+  const query = next.toString() ? `?${next}` : '';
+  return {
+    returnUrl,
+    destination: tenant ? `/auth/continue${query}` : returnUrl,
+    loginPath: `/login${query}`,
+    signupPath: `/signup${query}`,
+    tenantOrigin: tenant ? targetOrigin : '',
+  };
+}
+
 export function parseAuthIntent(value: string | null | undefined): AuthIntent | null {
   const candidate = String(value || '').trim() as AuthIntent;
   return AUTH_INTENTS.includes(candidate) ? candidate : null;

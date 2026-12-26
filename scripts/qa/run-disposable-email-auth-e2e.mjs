@@ -70,16 +70,18 @@ async function inspectDatabase(connection, identity) {
 
   const sessions = await connection.collection('websessions')
     .find({ userId: user._id }).sort({ createDate: 1 }).toArray();
-  assert.equal(sessions.length, 2, 'Expected remembered and standard web sessions');
-  const remembered = sessions.find((session) => session.remembered === true);
-  const standard = sessions.find((session) => session.remembered === false);
+  assert.equal(sessions.length, 3, 'Expected remembered, standard and tenant web sessions');
+  const remembered = sessions.find((session) => session.remembered && session.authenticationMethod === 'email_code');
+  const standard = sessions.find((session) => !session.remembered && session.authenticationMethod === 'email_code');
+  const tenant = sessions.find((session) => session.authenticationMethod === 'handoff');
+  assert.equal(tenant?.remembered, false);
+  assert.equal(tenant?.revokedAt, null);
   assert.ok(remembered?.revokedAt, 'Signing out must revoke the remembered session');
   assert.equal(remembered?.revokedReason, 'signed_out');
   assert.equal(standard?.revokedAt, null);
-  for (const [record, expectedMs] of [[remembered, 30 * 24 * 60 * 60 * 1000], [standard, 24 * 60 * 60 * 1000]]) {
+  for (const [record, expectedMs] of [[remembered, 30 * 24 * 60 * 60 * 1000], [standard, 24 * 60 * 60 * 1000], [tenant, 24 * 60 * 60 * 1000]]) {
     const lifetime = new Date(record.absoluteExpiresAt).getTime() - new Date(record.createDate).getTime();
     assert.ok(Math.abs(lifetime - expectedMs) < 5_000, `Unexpected fixed session lifetime: ${lifetime}`);
-    assert.equal(record.authenticationMethod, 'email_code');
   }
   return { userId: user._id, accountId: user.roles?.account, challenges, sessions };
 }
@@ -93,6 +95,7 @@ async function cleanup(connection, identity, records) {
   ))?.roles?.account : null);
   const cleanupQueries = {
     emailauthchallenges: { email: identity.email },
+    authhandoffs: userId ? { userId } : { _id: { $exists: false } },
     websessions: userId ? { userId } : { _id: { $exists: false } },
     reputationsnapshots: userId ? { userId } : { _id: { $exists: false } },
     notifications: userId ? { userId } : { _id: { $exists: false } },
@@ -147,6 +150,7 @@ async function main() {
       'logout-revocation',
       'returning-email-code-login',
       'standard-session-persistence',
+      'authenticated-tenant-return',
     ],
     databaseAssertions: {
       rawCredentialsPersisted: false,

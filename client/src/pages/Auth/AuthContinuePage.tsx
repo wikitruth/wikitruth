@@ -4,11 +4,7 @@ import Alert from '../../components/common/Alert';
 import PageMeta from '../../components/common/PageMeta';
 import { useAuth } from '../../context/AuthContext';
 import passkeyApi from '../../services/api/passkeys';
-
-function safeReturnPath(value: string | null): string {
-  const candidate = String(value || '').trim();
-  return candidate.startsWith('/') && !candidate.startsWith('//') ? candidate : '/';
-}
+import { safeReturnUrl } from '../../utils/authFlow';
 
 const AuthContinuePage: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -25,7 +21,7 @@ const AuthContinuePage: React.FC = () => {
     const continueAuthentication = async () => {
       const config = await passkeyApi.config();
       const requestedTarget = String(searchParams.get('targetOrigin') || '').trim();
-      const returnPath = safeReturnPath(searchParams.get('returnUrl'));
+      const returnPath = safeReturnUrl(searchParams.get('returnUrl'));
 
       if (!config.isCanonicalOrigin) {
         const canonicalUrl = new URL('/auth/continue', config.canonicalOrigin);

@@ -49,6 +49,23 @@ describe('PasswordlessEmailPanel', () => {
     refreshAuth.mockResolvedValue(undefined);
   });
 
+  it('lets a reader correct a mistyped address without retaining the previous code', async () => {
+    const user = userEvent.setup();
+    render(<PasswordlessEmailPanel rememberMe returnUrl="/" onAuthenticated={jest.fn()} />);
+    await user.type(await screen.findByLabelText(/^email/i), 'typo@example.com');
+    await user.click(screen.getByRole('button', { name: /email me a sign-in code/i }));
+    expect(await screen.findByText('typo@example.com')).toBeVisible();
+    await user.type(screen.getByLabelText(/six-digit code/i), '123');
+    await user.click(screen.getByRole('button', { name: /change email/i }));
+    expect(screen.getByLabelText(/^email/i)).toHaveValue('typo@example.com');
+    expect(screen.queryByText(/development code/i)).not.toBeInTheDocument();
+    await user.clear(screen.getByLabelText(/^email/i));
+    await user.type(screen.getByLabelText(/^email/i), 'correct@example.com');
+    await user.click(screen.getByRole('button', { name: /email me a sign-in code/i }));
+    expect(await screen.findByLabelText(/six-digit code/i)).toHaveValue('');
+    expect(screen.getByText('correct@example.com')).toBeVisible();
+  });
+
   it('requests and verifies a code for an existing account', async () => {
     const user = userEvent.setup();
     const authenticated = jest.fn();

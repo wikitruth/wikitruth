@@ -4,11 +4,7 @@ import Alert from '../../components/common/Alert';
 import PageMeta from '../../components/common/PageMeta';
 import { useAuth } from '../../context/AuthContext';
 import passkeyApi from '../../services/api/passkeys';
-
-function safeReturnPath(value: string | null): string {
-  const candidate = String(value || '').trim();
-  return candidate.startsWith('/') && !candidate.startsWith('//') ? candidate : '/';
-}
+import { safeReturnUrl } from '../../utils/authFlow';
 
 const AuthHandoffPage: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -28,7 +24,7 @@ const AuthHandoffPage: React.FC = () => {
     void passkeyApi.exchangeHandoff(code)
       .then(async result => {
         await refreshAuth?.();
-        navigate(safeReturnPath(result.returnPath || searchParams.get('returnUrl')), { replace: true });
+        navigate(safeReturnUrl(result.returnPath || searchParams.get('returnUrl')), { replace: true });
       })
       .catch(handoffError => {
         setError(handoffError instanceof Error ? handoffError.message : 'The sign-in handoff failed.');

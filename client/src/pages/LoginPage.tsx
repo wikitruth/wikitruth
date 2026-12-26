@@ -11,12 +11,12 @@ import authApi, { type AuthRuntimeConfig } from '../services/api/auth';
 import PageMeta from '../components/common/PageMeta';
 import { trackEvent } from '../utils/analytics';
 import passkeyApi from '../services/api/passkeys';
-import PasswordlessEmailPanel from '../components/Auth/PasswordlessEmailPanel';
+import PasswordlessEmailPanel, { type PasswordlessEmailStage } from '../components/Auth/PasswordlessEmailPanel';
 import {
+  authDestinations,
   getAuthFlowContent,
   isSafeInternalReturnUrl,
   parseAuthIntent,
-  safeReturnUrl,
 } from '../utils/authFlow';
 
 interface LoginFormValues {
@@ -28,7 +28,7 @@ const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const requestedReturnUrl = searchParams.get('returnUrl');
-  const returnUrl = safeReturnUrl(requestedReturnUrl);
+  const { returnUrl, destination, signupPath } = authDestinations(searchParams, window.location.origin);
   const intent = parseAuthIntent(searchParams.get('intent'));
   const flowContent = intent && isSafeInternalReturnUrl(requestedReturnUrl)
     ? getAuthFlowContent(intent, returnUrl)
@@ -44,13 +44,14 @@ const LoginPage: React.FC = () => {
   const [recoveryIdentity, setRecoveryIdentity] = useState('');
   const [recoveryCode, setRecoveryCode] = useState('');
   const [rememberMe, setRememberMe] = useState(true);
+  const [emailStage, setEmailStage] = useState<PasswordlessEmailStage>('request');
   const conditionalStarted = useRef(false);
 
   useEffect(() => {
     if (isAuthenticated) {
-      navigate(returnUrl, { replace: true });
+      navigate(destination, { replace: true });
     }
-  }, [isAuthenticated, navigate, returnUrl]);
+  }, [isAuthenticated, navigate, destination]);
 
   useEffect(() => {
     let active = true;
@@ -107,7 +108,7 @@ const LoginPage: React.FC = () => {
         if (!active || !result) return;
         await refreshAuth?.();
         trackEvent('login', 'auth', 'passkey-autofill');
-        navigate(returnUrl, { replace: true });
+        navigate(destination, { replace: true });
       })
       .catch(() => {
         // Conditional mediation is optional; the explicit passkey button remains available.
@@ -115,7 +116,7 @@ const LoginPage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [isAuthenticated, navigate, passkeyConfig, refreshAuth, rememberMe, returnUrl]);
+  }, [isAuthenticated, navigate, passkeyConfig, refreshAuth, rememberMe, destination]);
 
   const tenantPasskeyUrl = (() => {
     if (!passkeyConfig?.canonicalOrigin || typeof window === 'undefined') return '';
@@ -132,7 +133,7 @@ const LoginPage: React.FC = () => {
       await passkeyApi.authenticate('authentication', false, rememberMe);
       await refreshAuth?.();
       trackEvent('login', 'auth', 'passkey');
-      navigate(returnUrl, { replace: true });
+      navigate(destination, { replace: true });
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : 'Passkey sign-in failed.');
     } finally {
@@ -178,7 +179,7 @@ const LoginPage: React.FC = () => {
     try {
       await login(values.username, values.password, rememberMe);
       trackEvent('login', 'auth', 'credentials');
-      navigate(returnUrl, { replace: true });
+      navigate(destination, { replace: true });
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : 'Login failed. Please check your credentials.');
     }
@@ -201,9 +202,6 @@ const LoginPage: React.FC = () => {
     validate,
   });
 
-  const signupPath = isSafeInternalReturnUrl(requestedReturnUrl)
-    ? `/signup?returnUrl=${encodeURIComponent(returnUrl)}`
-    : '/signup';
 
   return (
     <div className="container wt-auth-container">
@@ -262,7 +260,8 @@ const LoginPage: React.FC = () => {
             presentation="plain"
             requestLabel="Continue with email"
             description={null}
-            onAuthenticated={() => navigate(returnUrl, { replace: true })}
+            onStageChange={setEmailStage}
+            onAuthenticated={() => navigate(destination, { replace: true })}
           />
 
           <div className="wt-auth-method-stack">
@@ -309,6 +308,7 @@ const LoginPage: React.FC = () => {
               <input
                 type="checkbox"
                 checked={rememberMe}
+                disabled={emailStage !== 'request'}
                 onChange={event => setRememberMe(event.target.checked)}
               />{' '}
               Keep me signed in
@@ -405,7 +405,7 @@ const LoginPage: React.FC = () => {
               mode="login"
               enabledProviders={enabledProviders}
               rememberMe={rememberMe}
-              returnUrl={returnUrl}
+              returnUrl={destination}
               continueLabel
             />
           </>

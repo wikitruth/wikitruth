@@ -87,6 +87,17 @@ describe('LoginPage', () => {
     expect(navigate).toHaveBeenCalledWith('/notifications?view=unread', { replace: true });
   });
 
+  it('keeps the trusted-tenant continuation when switching from email to credentials or signup', async () => {
+    const user = userEvent.setup();
+    const query = '?targetOrigin=https%3A%2F%2Ffixph.localhost&returnUrl=%2Fcivic';
+    render(<LoginPage />, { route: '/login' + query });
+    expect(screen.getByRole('link', { name: /create an account/i })).toHaveAttribute('href', '/signup' + query);
+    await user.type(await screen.findByLabelText(/username or email/i), 'demo');
+    await user.type(await screen.findByPlaceholderText('Enter your password'), 'secret12');
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith('/auth/continue' + query, { replace: true }));
+  });
+
   it('explains why sign in is needed and confirms the return flow', async () => {
     render(<LoginPage />, {
       route: '/login?returnUrl=%2Fnotifications%3Fview%3Dunread&intent=protected',

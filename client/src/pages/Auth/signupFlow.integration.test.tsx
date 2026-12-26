@@ -56,10 +56,14 @@ describe('Signup flow integration', () => {
     mockSignup.mockResolvedValue(undefined);
   });
 
-  it('submits signup fields and redirects to home', async () => {
+  it.each([
+    ['/signup', '/'],
+    ['/signup?targetOrigin=https%3A%2F%2Ffixph.localhost&returnUrl=%2Fcivic',
+      '/auth/continue?targetOrigin=https%3A%2F%2Ffixph.localhost&returnUrl=%2Fcivic'],
+  ])('submits signup fields and replaces the completed form at %s', async (route, destination) => {
     const user = userEvent.setup();
 
-    render(<SignupPage />, { route: '/signup' });
+    render(<SignupPage />, { route });
 
     expect(screen.getByRole('heading', { level: 1, name: /create your wikitruth account/i })).toBeVisible();
     const firstEmailInput = await screen.findByLabelText(/^email/i);
@@ -78,6 +82,6 @@ describe('Signup flow integration', () => {
     await user.click(screen.getByRole('button', { name: /create account/i }));
 
     expect(mockSignup).toHaveBeenCalledWith('newuser', 'newuser@example.com', 'secret12', undefined, true);
-    expect(mockNavigate).toHaveBeenCalledWith('/');
+    expect(mockNavigate).toHaveBeenCalledWith(destination, { replace: true });
   });
 });

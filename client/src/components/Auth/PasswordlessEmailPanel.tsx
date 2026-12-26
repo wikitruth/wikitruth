@@ -113,6 +113,17 @@ const PasswordlessEmailPanel: React.FC<PasswordlessEmailPanelProps> = ({
     return url.toString();
   }, [config, mode, returnUrl]);
 
+  const changeEmail = () => {
+    setCode('');
+    setDebugCode('');
+    setChallengeId('');
+    setError(null);
+    setMessage(null);
+    setResendAt(0);
+    setRemainingSeconds(0);
+    setStage('request');
+  };
+
   const finish = async (result: EmailCodeAuthResponse) => {
     if (result.handoff?.callbackUrl) {
       window.location.assign(result.handoff.callbackUrl);
@@ -291,6 +302,10 @@ const PasswordlessEmailPanel: React.FC<PasswordlessEmailPanelProps> = ({
 
         {stage === 'code' ? (
           <form onSubmit={verifyCode}>
+            <p style={{ overflowWrap: 'anywhere' }}>
+              Code requested for <strong>{normalizedEmail(email)}</strong>.{' '}
+              <Button type="button" variant="link" disabled={busy} onClick={changeEmail}>Change email</Button>
+            </p>
             <Input
               name="emailCode"
               label="Six-digit code"

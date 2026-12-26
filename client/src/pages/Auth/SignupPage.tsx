@@ -11,6 +11,7 @@ import PageMeta from '../../components/common/PageMeta';
 import useRecaptcha from '../../hooks/useRecaptcha';
 import authApi from '../../services/api/auth';
 import { trackEvent } from '../../utils/analytics';
+import { authDestinations } from '../../utils/authFlow';
 import passkeyApi, { type PasskeyRuntimeConfig } from '../../services/api/passkeys';
 import PasswordlessEmailPanel, {
   type PasswordlessEmailStage,
@@ -40,16 +41,13 @@ const SignupPage: React.FC = () => {
   const [rememberMe, setRememberMe] = useState(true);
   const [signupMethod, setSignupMethod] = useState<SignupMethod>('email');
   const [emailStage, setEmailStage] = useState<PasswordlessEmailStage>('request');
-  const returnUrlCandidate = String(searchParams.get('returnUrl') || '').trim();
-  const returnUrl = returnUrlCandidate.startsWith('/') && !returnUrlCandidate.startsWith('//')
-    ? returnUrlCandidate
-    : '/';
+  const { returnUrl, destination, tenantOrigin, loginPath } = authDestinations(searchParams, window.location.origin);
 
   useEffect(() => {
     if (isAuthenticated && !passkeyDestinationPending.current) {
-      navigate('/');
+      navigate(destination, { replace: true });
     }
-  }, [isAuthenticated, navigate]);
+  }, [isAuthenticated, navigate, destination]);
 
   useEffect(() => {
     let active = true;
@@ -129,8 +127,6 @@ const SignupPage: React.FC = () => {
 
     try {
       const recaptchaToken = await executeRecaptcha('signup');
-      const tenantOrigin = String(searchParams.get('tenantOrigin') || '').trim();
-      passkeyDestinationPending.current = Boolean(tenantOrigin && tenantOrigin !== window.location.origin);
       await signup(
         values.username.trim(),
         values.email.trim(),
@@ -139,12 +135,7 @@ const SignupPage: React.FC = () => {
         rememberMe,
       );
       trackEvent('signup', 'auth', 'credentials');
-      if (passkeyDestinationPending.current) {
-        const handoff = await passkeyApi.createHandoff(tenantOrigin, returnUrl);
-        window.location.assign(handoff.callbackUrl);
-      } else {
-        navigate(returnUrl);
-      }
+      navigate(destination, { replace: true });
     } catch (error) {
       setSubmitError(error instanceof Error ? error.message : 'Signup failed. Please try again.');
     }
@@ -200,8 +191,7 @@ const SignupPage: React.FC = () => {
       passkeyDestinationPending.current = true;
       await refreshAuth?.();
       trackEvent('signup', 'auth', 'passkey');
-      const tenantOrigin = String(searchParams.get('tenantOrigin') || '').trim();
-      if (tenantOrigin && tenantOrigin !== window.location.origin) {
+      if (tenantOrigin) {
         const handoff = await passkeyApi.createHandoff(tenantOrigin, '/account/settings#passkeys');
         window.location.assign(handoff.callbackUrl);
       } else {
@@ -269,7 +259,7 @@ const SignupPage: React.FC = () => {
                 emailValue={values.email}
                 onEmailValueChange={value => setFieldValue('email', value)}
                 onStageChange={setEmailStage}
-                onAuthenticated={() => navigate(returnUrl, { replace: true })}
+                onAuthenticated={() => navigate(destination, { replace: true })}
               />
 
               <div className="wt-auth-method-stack">
@@ -307,6 +297,7 @@ const SignupPage: React.FC = () => {
                   <input
                     type="checkbox"
                     checked={rememberMe}
+                    disabled={emailStage !== 'request'}
                     onChange={event => setRememberMe(event.target.checked)}
                   />{' '}
                   Keep me signed in
@@ -478,7 +469,7 @@ const SignupPage: React.FC = () => {
         </div>
 
         <p className="wt-auth-account-switch">
-          Already have an account? <Link to="/login">Sign in</Link>
+          Already have an account? <Link to={loginPath}>Sign in</Link>
         </p>
 
         {hasSocialProviders ? (
@@ -488,6 +479,7 @@ const SignupPage: React.FC = () => {
               mode="signup"
               enabledProviders={enabledProviders}
               rememberMe={rememberMe}
+              returnUrl={destination}
               continueLabel
             />
           </>
