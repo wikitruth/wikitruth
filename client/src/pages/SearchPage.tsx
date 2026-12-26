@@ -101,6 +101,7 @@ const SearchPage: React.FC = () => {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
   const [focusedIndex, setFocusedIndex] = useState(-1);
+  const [focusedTitle, setFocusedTitle] = useState('');
 
   useEffect(() => {
     setSearchQuery(query);
@@ -109,15 +110,15 @@ const SearchPage: React.FC = () => {
   // Debounced auto-search
   useEffect(() => {
     const trimmed = searchQuery.trim();
-    if (!trimmed || trimmed === query) return;
+    if (trimmed === query) return;
     const timer = setTimeout(() => {
       const params = new URLSearchParams();
-      params.set('q', trimmed);
+      if (trimmed) params.set('q', trimmed);
       if (tab !== 'all') params.set('tab', tab);
       if (content !== 'all') params.set('content', content);
       if (relationship !== 'any') params.set('relationship', relationship);
       if (evidence !== 'all') params.set('evidence', evidence);
-      setSearchParams(params);
+      setSearchParams(params, { replace: true });
     }, 333);
     return () => clearTimeout(timer);
   }, [content, evidence, query, relationship, searchQuery, setSearchParams, tab]);
@@ -131,25 +132,31 @@ const SearchPage: React.FC = () => {
     if (!query.trim()) {
       setResults(emptyResults);
       setSearched(false);
+      setLoading(false);
       return;
     }
 
+    let current = true;
     const run = async () => {
       try {
         setLoading(true);
         setSearched(true);
         const response = await apiService.search(query, { tab, content, relationship, evidence, view: effectiveView });
+        if (!current) return;
         trackEvent('search', 'engagement', query);
         setResults(response);
       } catch {
+        if (!current) return;
         addToast('danger', 'Search failed. Please try again.');
+        setSearched(false);
         setResults(emptyResults);
       } finally {
-        setLoading(false);
+        if (current) setLoading(false);
       }
     };
 
     void run();
+    return () => { current = false; };
   }, [addToast, content, effectiveView, evidence, query, relationship, tab]);
 
   const buildSearchLink = (next: { q?: string; tab?: SearchTab; content?: SearchContent }) => {
@@ -245,22 +252,25 @@ const SearchPage: React.FC = () => {
 
   const getResultLinks = useCallback((): HTMLAnchorElement[] => {
     if (!resultsRef.current) return [];
-    return Array.from(resultsRef.current.querySelectorAll('.wt-list .list-group-item:not(.highlight) a:first-child'));
+    return Array.from(resultsRef.current.querySelectorAll('.wt-entry-row-title > a:first-child'));
   }, []);
 
   // Highlight and scroll to focused result
   useEffect(() => {
     if (!resultsRef.current) return;
-    const items = resultsRef.current.querySelectorAll('.wt-list .list-group-item:not(.highlight)');
-    items.forEach((item, i) => {
+    const links = getResultLinks();
+    setFocusedTitle(links[focusedIndex]?.textContent || '');
+    links.forEach((link, i) => {
+      const item = link.closest('.wt-entry-row');
+      if (!item) return;
       if (i === focusedIndex) {
         item.classList.add('wt-result-focused');
-        item.scrollIntoView({ block: 'nearest' });
+        item.scrollIntoView?.({ block: 'nearest' });
       } else {
         item.classList.remove('wt-result-focused');
       }
     });
-  }, [focusedIndex, results]);
+  }, [focusedIndex, results, getResultLinks]);
 
   const handleSearchKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
@@ -268,6 +278,7 @@ const SearchPage: React.FC = () => {
       setFocusedIndex(-1);
       return;
     }
+    if (loading || searchQuery.trim() !== query) return;
     const links = getResultLinks();
     if (!links.length) return;
     if (e.key === 'ArrowDown') {
@@ -330,12 +341,12 @@ const SearchPage: React.FC = () => {
                 className="form-control"
                 placeholder="Search for..."
                 value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
+                onChange={(event) => { setFocusedIndex(-1); setSearchQuery(event.target.value); }}
                 onKeyDown={handleSearchKeyDown}
-                role="combobox"
-                aria-expanded={hasResults}
-                aria-controls="search-results"
-                aria-activedescendant={focusedIndex >= 0 ? `search-result-${focusedIndex}` : undefined}
+                role="searchbox"
+                aria-label="Search Wikitruth"
+                aria-describedby="search-keyboard-help"
+                aria-controls={searched && !loading ? 'search-results' : undefined}
               />
               <span className="input-group-btn">
                 <button type="submit" className="btn btn-default">
@@ -424,10 +435,14 @@ const SearchPage: React.FC = () => {
 
       <br />
 
+      <span className="sr-only" id="search-keyboard-help">Use the up and down arrows to choose a result, then Enter to open it.</span>
+      <span className="sr-only" role="status">
+        {focusedIndex >= 0 ? focusedTitle : null}
+      </span>
       {loading && <LoadingSpinner message="Searching..." />}
 
       {!loading && searched && (
-        <div className="wt-search" ref={resultsRef} id="search-results" role="listbox">
+        <div className="wt-search" ref={resultsRef} id="search-results" role="region" aria-label="Search results">
           {!hasResults ? (
             <EmptyState
               icon="search"
@@ -436,15 +451,21 @@ const SearchPage: React.FC = () => {
             />
           ) : (
             <>
-              <ul className="nav nav-tabs wt-tabs" role="tablist">
+              <ul className="nav nav-tabs wt-tabs" role="tablist" aria-label="Filter results by type">
                 <li role="presentation" className={tab === 'all' ? 'active' : ''}>
-                  <Link to={buildSearchLink({ tab: 'all' })} role="tab">
+                  <Link to={buildSearchLink({ tab: 'all' })} role="tab" aria-selected={tab === 'all'}>
                     <i className="glyphicon glyphicon-globe" aria-hidden="true"></i> All ({totalResults})
                   </Link>
                 </li>
                 {sectionConfigs.map((section) => (
                   <li key={section.key} role="presentation" className={tab === section.key ? 'active' : ''}>
-                    <Link to={buildSearchLink({ tab: section.key })} role="tab">
+                    <Link
+                      to={buildSearchLink({ tab: section.key })}
+                      role="tab"
+                      aria-selected={tab === section.key}
+                      aria-label={`${section.title} (${countBySection[section.key]})`}
+                      title={section.title}
+                    >
                       <i className={`fa ${section.iconClass}`} aria-hidden="true"></i>{' '}
                       <span className="hidden-xs">
                         {section.title} ({countBySection[section.key]})

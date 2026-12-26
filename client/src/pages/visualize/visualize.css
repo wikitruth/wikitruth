@@ -11,6 +11,31 @@
   margin: 4px 0 8px;
 }
 
+.wt-viz-topics summary {
+  display: list-item;
+  cursor: pointer;
+  padding: 12px 0;
+  font-weight: 600;
+}
+
+.wt-viz-topics ul {
+  list-style: none;
+  padding: 0;
+}
+
+.wt-viz-topics li {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid rgba(128, 128, 128, 0.3);
+}
+
+.wt-viz-topics li > :first-child {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
 .wt-viz-title {
   margin: 0;
   font-size: clamp(30px, 4vw, 42px);

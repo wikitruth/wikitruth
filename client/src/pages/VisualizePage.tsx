@@ -231,6 +231,22 @@ const VisualizePage: React.FC = () => {
         onNavigateUp={directParent ? () => navigate(directParent.visualizeUrl) : undefined}
         upLabel={directParent ? `Up to ${directParent.title}` : undefined}
       />
+      {graphContext.graph.nodes.some(node => node.type === 'topic') ? (
+        <details className="wt-viz-topics" key={selectedTopicId}>
+          <summary>Browse graph as a list</summary>
+          <ul>
+            {graphContext.graph.nodes.filter(node => node.type === 'topic').map(node => (
+              <li key={node.id} style={{ paddingInlineStart: `${Math.max(0, node.level - 1) * 1.5}em` }}>
+                <Link to={node.exploreUrl} aria-label={`Open topic ${node.title}`}>{node.title}</Link>
+                {node.archived ? <span>Archived</span> : null}
+                {node.role === 'current' ? <span>Current topic</span> : (
+                  <Link to={node.visualizeUrl} aria-label={`Center graph on ${node.title}`}>Center here</Link>
+                )}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
     </div>
   );
 };

@@ -111,10 +111,10 @@ test('login user journey redirects to home on success', async ({ page }) => {
 
   await page.goto('/app/login');
   await page.getByLabel(/username or email/i).fill('demo');
-  await page.getByLabel(/^password/i).fill('secret12');
+  await page.getByPlaceholder('Enter your password').fill('secret12');
   await page.getByRole('button', { name: /^sign in$/i }).click({ force: true });
 
-  await expect(page).toHaveURL(/\/app\/?$/);
+  await expect(page).toHaveURL(new URL(page.url()).origin + '/');
 });
 
 test('social auth buttons are wired to backend provider routes', async ({ page }) => {
@@ -129,9 +129,9 @@ test('social auth buttons are wired to backend provider routes', async ({ page }
   await page.goto('/app/login');
 
   const socialButtons = page.locator('.wt-social-login');
-  await expect(socialButtons.getByRole('link', { name: 'Google', exact: true })).toHaveAttribute('href', /\/login\/google/);
-  await expect(socialButtons.getByRole('link', { name: 'GitHub', exact: true })).toHaveAttribute('href', /\/login\/github/);
-  await expect(socialButtons.getByRole('link', { name: 'Facebook', exact: true })).toHaveAttribute('href', /\/login\/facebook/);
+  await expect(socialButtons.getByRole('link', { name: 'Continue with Google', exact: true })).toHaveAttribute('href', /\/login\/google/);
+  await expect(socialButtons.getByRole('link', { name: 'Continue with GitHub', exact: true })).toHaveAttribute('href', /\/login\/github/);
+  await expect(socialButtons.getByRole('link', { name: 'Continue with Facebook', exact: true })).toHaveAttribute('href', /\/login\/facebook/);
 });
 
 test('group membership flow toggles join and leave actions', async ({ page }) => {
@@ -260,38 +260,26 @@ test('search page renders all parity result buckets', async ({ page }) => {
   });
 
   await page.goto('/app/search?q=truth');
-  await expect(page.getByText(/topics \(1\)/i)).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Facts (1)', exact: true })).toBeVisible();
-  await expect(page.getByText(/questions \(1\)/i)).toBeVisible();
-  await expect(page.getByText(/answers \(1\)/i)).toBeVisible();
-  await expect(page.getByText(/issues \(1\)/i)).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Comments (1)', exact: true })).toBeVisible();
-  await expect(page.getByText(/artifacts \(1\)/i)).toBeVisible();
+  for (const title of ['Topics', 'Facts', 'Questions', 'Answers', 'Issues', 'Comments', 'Artifacts']) {
+    await expect(page.getByRole('tab', { name: title + ' (1)', exact: true })).toBeVisible();
+  }
 });
 
-test('visualize page loads metrics and topic connections', async ({ page }) => {
-  await page.route('**/api/home', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        success: true,
-        topics: [{ _id: 't1', title: 'Climate Policy', friendlyUrl: 'climate-policy' }],
-        arguments: [{ _id: 'a1', title: 'Carbon pricing', friendlyUrl: 'carbon-pricing', ownerId: 't1' }],
-        questions: [],
-        issues: [],
-        opinions: [],
-        artifacts: [],
-        answers: [],
-      }),
-    });
+test('visualize offers graph and keyboard navigation for the same topics', async ({ page }) => {
+  const child = { _id: 't2', title: 'Carbon pricing', friendlyUrl: 'carbon-pricing', objectName: 'topic', children: [] };
+  const parent = { _id: 't1', title: 'Climate Policy', friendlyUrl: 'climate-policy', objectName: 'topic', children: [child] };
+  await page.route('**/api/outline/tree**', async (route) => {
+    await route.fulfill({ json: { success: true, trees: [parent], tree: parent, ancestors: [] } });
   });
 
   await page.goto('/app/visualize');
-  await expect(page.getByText(/knowledge graph explorer/i)).toBeVisible();
-
-  await page.getByRole('button', { name: /climate policy/i }).click({ force: true });
-  await expect(page.getByText(/carbon pricing/i)).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Knowledge graph' })).toBeVisible();
+  const list = page.getByText('Browse graph as a list');
+  await list.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('link', { name: 'Open topic Carbon pricing', exact: true })).toHaveAttribute('href', '/topics/entry/carbon-pricing/t2');
+  await page.getByRole('link', { name: 'Center graph on Climate Policy' }).click();
+  await expect(page).toHaveURL(/\/visualize\/topic\/climate-policy\/t1$/);
 });
 
 test('home page loads and renders heading', async ({ page }) => {
@@ -388,7 +376,7 @@ test('search flow from shortcut to result', async ({ page }) => {
 
   await page.goto('/app');
   await page.keyboard.press('Control+K');
-  await expect(page).toHaveURL(/\/app\/search/);
+  await expect(page).toHaveURL(/\/search$/);
   await page.getByPlaceholder('Search for...').fill('found');
   await page.getByRole('button', { name: /^search$/i }).click();
   await expect(page.getByText(/found topic/i)).toBeVisible();

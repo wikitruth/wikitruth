@@ -1,6 +1,6 @@
 import React from 'react';
 import SearchPage from './SearchPage';
-import { render, screen, waitFor } from '../test-utils/render';
+import { act, fireEvent, render, screen, waitFor } from '../test-utils/render';
 import { AuthPromptProvider } from '../context/AuthPromptContext';
 
 const mockSearch = jest.fn();
@@ -33,6 +33,24 @@ describe('SearchPage', () => {
       addToast: jest.fn(),
       removeToast: jest.fn(),
     });
+  });
+
+  it('ignores late results after changing the search and clears the results on Escape', async () => {
+    let completeFirst!: () => void;
+    mockSearch.mockImplementationOnce(() => new Promise(resolve => {
+      completeFirst = () => resolve({ topics: [{ _id: 'old', title: 'Stale result' }] });
+    })).mockResolvedValue({ topics: [{ _id: 'new', title: 'Fresh result', friendlyUrl: 'fresh' }] });
+    render(<AuthPromptProvider><SearchPage /></AuthPromptProvider>, { route: '/search?q=old' });
+    const field = screen.getByRole('searchbox');
+    fireEvent.change(field, { target: { value: 'new' } });
+    fireEvent.submit(field.closest('form')!);
+    await screen.findByText('Fresh result');
+    await act(async () => { completeFirst(); });
+    expect(screen.queryByText('Stale result')).not.toBeInTheDocument();
+    fireEvent.keyDown(field, { key: 'ArrowDown' });
+    expect(screen.getByRole('status')).toHaveTextContent('Fresh result');
+    fireEvent.keyDown(field, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Search results' })).not.toBeInTheDocument());
   });
 
   it('requests all-tab search and renders bucket sections with view-more links', async () => {
