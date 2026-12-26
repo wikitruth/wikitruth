@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import mongoose from 'mongoose';
 import { chromium } from 'playwright';
 import {
+  assertDevelopmentPort,
   assertLocalPilotTargets,
   insertPilotIdentity,
   pilotStamp,
@@ -15,7 +16,7 @@ import {
 
 const require = createRequire(import.meta.url);
 const config = require('../../server/src/config/config.js');
-const baseUrl = process.argv[2] || process.env.WT_AGENT_BROWSER_BASE_URL || 'https://127.0.0.1:9443';
+const baseUrl = process.argv[2] || process.env.WT_AGENT_BROWSER_BASE_URL || config.webAuthn?.canonicalOrigin;
 const runDate = new Date().toISOString().slice(0, 10);
 const outDir = process.argv[3] || path.join('docs', 'qa', 'artifacts', `agent-browser-disposable-${runDate}`);
 const browserChannel = process.env.WT_AGENT_BROWSER_CHANNEL || 'chrome';
@@ -36,29 +37,26 @@ async function bearerIdentity(context, token) {
   return { status: response.status(), payload };
 }
 
-async function grantDisposablePasskeyAssurance(connection, identity) {
-  const session = await connection.collection('sessions').findOne({
-    session: { $regex: String(identity.userId) },
-  });
-  assert.ok(session?._id && session.session, 'Authenticated admin session was not persisted');
-  const now = new Date().toISOString();
-  const sessionValue = JSON.parse(session.session);
-  sessionValue.authentication = {
-    method: 'passkey', authenticatedAt: now, passkeyVerifiedAt: now,
-    passkeyCredentialId: `qa-${pilotStamp()}`,
-  };
-  await connection.collection('sessions').updateOne(
-    { _id: session._id },
-    { $set: { session: JSON.stringify(sessionValue), expires: new Date(Date.now() + 60 * 60 * 1000) } },
-  );
-  await connection.collection('passkeycredentials').insertMany([0, 1].map((index) => ({
-    _id: new mongoose.Types.ObjectId(), userId: identity.userId,
-    credentialId: `qa-${pilotStamp()}-${index}`, status: 'active',
-    rpId: '127.0.0.1', createDate: new Date(), editDate: new Date(),
-  })));
+async function registerAdminPasskeys(page) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('WebAuthn.enable');
+  await page.goto(`${baseUrl}/account/settings#passkeys`, { waitUntil: 'domcontentloaded' });
+  for (const name of ['QA primary', 'QA backup']) {
+    const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', {
+      options: {
+        protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal',
+        hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true,
+      },
+    });
+    await page.locator('#new-passkey-name').fill(name);
+    await page.getByRole('button', { name: 'Add passkey' }).click();
+    await page.locator('#passkeys .list-group').locator(`input[value="${name}"]`).waitFor();
+    await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId });
+  }
 }
 
 async function cleanup(connection, identities) {
+  if (!identities.length) return {};
   const userIds = identities.map((identity) => identity.userId);
   const accountIds = identities.map((identity) => identity.accountId);
   const adminIds = identities.map((identity) => identity.adminId).filter(Boolean);
@@ -66,6 +64,7 @@ async function cleanup(connection, identities) {
   const queries = {
     websessions: { userId: { $in: userIds } },
     apiclients: { userId: { $in: userIds } },
+    authceremonies: { userId: { $in: userIds } },
     passkeycredentials: { userId: { $in: userIds } },
     sessions: { session: { $regex: sessionPattern } },
     users: { _id: { $in: userIds } },
@@ -84,6 +83,11 @@ async function cleanup(connection, identities) {
 
 async function main() {
   assertLocalPilotTargets(baseUrl, config.mongodb.uri);
+  const target = new URL(baseUrl);
+  assertDevelopmentPort(target, config.https.port);
+  assert.equal(target.protocol, 'https:');
+  assert.equal(target.origin, new URL(config.webAuthn.canonicalOrigin).origin, 'Agent QA requires the canonical local origin');
+  assert.notEqual(process.env.NODE_ENV, 'production');
   await fs.mkdir(outDir, { recursive: true });
   const connection = await mongoose.createConnection(config.mongodb.uri, { serverSelectionTimeoutMS: 10_000 }).asPromise();
   const identities = [];
@@ -98,8 +102,9 @@ async function main() {
 
   try {
     const admin = await insertPilotIdentity(connection, 'qa_agent_admin', { admin: true });
+    identities.push(admin);
     const accountable = await insertPilotIdentity(connection, 'qa_agent_owner');
-    identities.push(admin, accountable);
+    identities.push(accountable);
     browser = await chromium.launch({ channel: browserChannel, headless });
     browserVersion = browser.version();
     const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } });
@@ -114,8 +119,8 @@ async function main() {
 
     await loginWithPassword(page, baseUrl, admin);
     steps.push('platform-admin-login');
-    await grantDisposablePasskeyAssurance(connection, admin);
-    steps.push('local-passkey-assurance-fixture');
+    await registerAdminPasskeys(page);
+    steps.push('admin-passkeys-registered-through-browser');
     await page.goto(`${baseUrl}/admin/api-clients`, { waitUntil: 'domcontentloaded' });
     await page.getByRole('heading', { name: 'Agent API Credentials' }).waitFor();
     const agentName = `Browser agent ${pilotStamp()}`;
@@ -128,7 +133,7 @@ async function main() {
     const tokenField = page.getByLabel('One-time agent token');
     await tokenField.waitFor();
     const originalToken = await tokenField.inputValue();
-    assert.match(originalToken, /^wt_agent_[a-f\d]{24}\.[A-Za-z0-9_-]{32,}$/);
+    assert.ok(/^wt_agent_[a-f\d]{24}\.[A-Za-z0-9_-]{32,}$/.test(originalToken), 'Unexpected agent token format');
     const originalIdentity = await bearerIdentity(context, originalToken);
     assert.equal(originalIdentity.status, 200, JSON.stringify(originalIdentity.payload));
     assert.equal(originalIdentity.payload?.accountableUser?.username, accountable.username);
@@ -158,7 +163,7 @@ async function main() {
       return field instanceof HTMLTextAreaElement && field.value !== previousToken;
     }, originalToken);
     const rotatedToken = await tokenField.inputValue();
-    assert.notEqual(rotatedToken, originalToken);
+    assert.ok(rotatedToken !== originalToken, 'Rotation did not issue a distinct credential');
     const invalidatedOriginalIdentity = await bearerIdentity(context, originalToken);
     assert.equal(invalidatedOriginalIdentity.status, 401, JSON.stringify(invalidatedOriginalIdentity.payload));
     const rotatedIdentity = await bearerIdentity(context, rotatedToken);
