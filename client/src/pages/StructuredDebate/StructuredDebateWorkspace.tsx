@@ -45,6 +45,7 @@ const StructuredDebateWorkspace: React.FC<StructuredDebateWorkspaceProps> = ({
 }) => {
   const [mobileView, setMobileView] = useState<StructuredDebateMobileView>('supports');
   const activePhase = debate.phases.find((phase) => phase.key === debate.currentPhaseKey);
+  const finished = debate.status === 'closed' || debate.status === 'cancelled';
 
   return (
     <div className="wt-debate-workspace">
@@ -70,12 +71,12 @@ const StructuredDebateWorkspace: React.FC<StructuredDebateWorkspaceProps> = ({
       <section className="wt-debate-phase-panel" aria-labelledby="debate-phase-title">
         <div className="wt-debate-section-heading">
           <div><span className="wt-debate-eyebrow">Structured cadence</span><h2 id="debate-phase-title">{activePhase?.label || debate.currentPhaseKey}</h2></div>
-          <span>{dueLabel(activePhase?.dueAt || null)}</span>
+          <span>{finished ? 'Participation ended' : dueLabel(activePhase?.dueAt || null)}</span>
         </div>
         <ol className="wt-debate-phases">
-          {debate.phases.map((phase) => (
-            <li className={phase.status} key={phase.key} aria-current={phase.status === 'active' ? 'step' : undefined}>
-              <span>{phase.order}</span><strong>{phase.label}</strong><small>{phase.status}</small>
+          {debate.phases.map((phase, index) => (
+            <li className={phase.status} key={phase.key} aria-current={!finished && phase.status === 'active' ? 'step' : undefined}>
+              <span>{index + 1}</span><strong>{phase.label}</strong><small>{phase.status}</small>
             </li>
           ))}
         </ol>
@@ -86,10 +87,12 @@ const StructuredDebateWorkspace: React.FC<StructuredDebateWorkspaceProps> = ({
         </div>
       </section>
 
-      <StructuredDebateJoinPanel debate={debate} signedIn={signedIn} busy={busy} onSignIn={onSignIn} onJoin={onJoin} onWithdraw={onWithdraw} />
+      {finished ? (
+        <p className="wt-debate-participation">This pilot was {debate.status}. Contributions and the public audit remain available to read.</p>
+      ) : <StructuredDebateJoinPanel debate={debate} signedIn={signedIn} busy={busy} onSignIn={onSignIn} onJoin={onJoin} onWithdraw={onWithdraw} />}
       <StructuredDebateLanes debate={debate} mobileView={mobileView} onMobileViewChange={setMobileView} />
-      <StructuredDebateComposer debate={debate} busy={busy} onSubmit={onSubmit} />
-      <StructuredDebateControls debate={debate} busy={busy} onTransition={onTransition} />
+      {!finished && <StructuredDebateComposer debate={debate} busy={busy} onSubmit={onSubmit} />}
+      {!finished && <StructuredDebateControls debate={debate} busy={busy} onTransition={onTransition} />}
 
       <details className="wt-debate-disclosure">
         <summary><span><i className="fa fa-info-circle" aria-hidden="true"></i> Pilot rules and public record</span><i className="fa fa-chevron-down" aria-hidden="true"></i></summary>

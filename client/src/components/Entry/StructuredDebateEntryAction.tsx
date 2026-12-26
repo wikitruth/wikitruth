@@ -23,9 +23,12 @@ const StructuredDebateEntryAction: React.FC<StructuredDebateEntryActionProps> = 
     setChecked(false);
     if (!entryId) return () => { active = false; };
     void getStructuredDebateForEntry(objectName, entryId)
-      .then((value) => { if (active) setDebate(value); })
-      .catch(() => { if (active) setDebate(null); })
-      .finally(() => { if (active) setChecked(true); });
+      .then((value) => {
+        if (!active) return;
+        setDebate(value);
+        setChecked(true);
+      })
+      .catch(() => { if (active) setChecked(false); });
     return () => { active = false; };
   }, [entryId, objectName]);
 

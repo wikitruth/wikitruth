@@ -37,6 +37,14 @@ describe('StructuredDebateEntryAction', () => {
     expect(link.getAttribute('href')).toContain('entryObjectName=topic');
   });
 
+  it('does not confuse a failed pilot lookup with an available creation slot', async () => {
+    mockUseAuth.mockReturnValue(auth({ _id: 'reviewer-1', username: 'reviewer', roles: { reviewer: true } }));
+    mockLookup.mockRejectedValue(new Error('Unavailable'));
+    render(<StructuredDebateEntryAction objectName="topic" entryId="entry-1" title="Entry title" />);
+    await waitFor(() => expect(mockLookup).toHaveBeenCalled());
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
   it('leaves ordinary entry actions uncluttered when no pilot exists', async () => {
     mockLookup.mockResolvedValue(null);
     render(<StructuredDebateEntryAction objectName="topic" entryId="entry-1" title="Entry title" />);

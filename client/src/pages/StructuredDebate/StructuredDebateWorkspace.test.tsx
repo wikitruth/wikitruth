@@ -82,6 +82,15 @@ describe('StructuredDebateWorkspace', () => {
     await waitFor(() => expect(callbacks.onSubmit).toHaveBeenCalledWith(expect.objectContaining({ contributionType: 'argument' })));
   });
 
+  it.each(['closed', 'cancelled'] as const)('keeps a %s pilot readable without live controls', (status) => {
+    const debate = fixture({ status });
+    debate.viewer.participant = debate.participants[0];
+    render(<StructuredDebateWorkspace debate={debate} signedIn busy={false} {...callbacks} />);
+    expect(screen.getByText('Participation ended')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Public audit' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /withdraw|join|submit/i })).not.toBeInTheDocument();
+  });
+
   it('exposes governed transitions only to a facilitator', () => {
     render(<StructuredDebateWorkspace debate={fixture({ viewer: { authenticated: true, canCreatePilot: true, canFacilitate: true, canJoin: false, participant: null, canContribute: false, contributionBlockReason: 'Opt in first.' } })} signedIn busy={false} {...callbacks} />);
     fireEvent.click(screen.getByText('Facilitator controls'));

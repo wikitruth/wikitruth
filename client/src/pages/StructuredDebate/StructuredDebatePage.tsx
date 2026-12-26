@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import Alert from '../../components/common/Alert';
 import PageMeta from '../../components/common/PageMeta';
 import LoadingSpinner from '../../components/LoadingSpinner';
@@ -23,6 +23,12 @@ import './structuredDebate.css';
 const StructuredDebatePage: React.FC = () => {
   const { id } = useParams<{ id?: string }>();
   const [searchParams] = useSearchParams();
+  return <DebateView key={id || searchParams.toString()} />;
+};
+
+const DebateView: React.FC = () => {
+  const { id } = useParams<{ id?: string }>();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user } = useAuth();
   const { requestSignIn } = useAuthPrompt();
@@ -32,8 +38,10 @@ const StructuredDebatePage: React.FC = () => {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [proposition, setProposition] = useState(searchParams.get('proposition') || '');
-  const [participantLimit, setParticipantLimit] = useState(12);
-  const [phaseWindowHours, setPhaseWindowHours] = useState(72);
+  const [participantLimit, setParticipantLimit] = useState('12');
+  const [phaseWindowHours, setPhaseWindowHours] = useState('72');
+  const entryObjectName = searchParams.get('entryObjectName')?.trim() || '';
+  const entryId = searchParams.get('entryId')?.trim() || '';
 
   const reportError = useCallback((cause: unknown) => {
     setSuccess('');
@@ -68,16 +76,14 @@ const StructuredDebatePage: React.FC = () => {
 
   const createPilot = async (event: React.FormEvent) => {
     event.preventDefault();
-    const entryObjectName = searchParams.get('entryObjectName') || '';
-    const entryId = searchParams.get('entryId') || '';
-    if (!entryObjectName || !entryId) {
-      setError('Open an entry and choose Structured Debate to start a pilot.');
-      return;
-    }
+    if (!entryObjectName || !entryId || busy) return;
     setBusy(true);
     setError('');
     try {
-      const value = await createStructuredDebate({ entryObjectName, entryId, proposition: proposition.trim(), participantLimit, phaseWindowHours });
+      const value = await createStructuredDebate({
+        entryObjectName, entryId, proposition: proposition.trim(),
+        participantLimit: Number(participantLimit), phaseWindowHours: Number(phaseWindowHours),
+      });
       navigate(`/structured-debates/${encodeURIComponent(value.id)}`, { replace: true });
     } catch (cause) {
       reportError(cause);
@@ -95,14 +101,16 @@ const StructuredDebatePage: React.FC = () => {
           <h1>Start a structured-debate pilot</h1>
           <p>Create a voluntary, phased debate linked to one existing entry. Ordinary discussion remains available and the pilot has no verdict impact.</p>
           {error ? <Alert type="danger">{error}</Alert> : null}
-          <form onSubmit={(event) => void createPilot(event)}>
+          {!entryObjectName || !entryId ? (
+            <p><Link to="/explore">Explore entries</Link> and choose <strong>Start Debate</strong> on the entry you want to discuss.</p>
+          ) : <form onSubmit={(event) => void createPilot(event)}>
             <label>Proposition<textarea className="form-control" rows={4} minLength={10} maxLength={500} required value={proposition} onChange={(event) => setProposition(event.target.value)} placeholder="State one clear, contestable proposition" /></label>
             <div className="wt-debate-create-grid">
-              <label>Participant limit<input className="form-control" type="number" min={2} max={50} value={participantLimit} onChange={(event) => setParticipantLimit(Number(event.target.value))} /></label>
-              <label>Hours per phase<input className="form-control" type="number" min={1} max={720} value={phaseWindowHours} onChange={(event) => setPhaseWindowHours(Number(event.target.value))} /></label>
+              <label>Participant limit (2 to 40)<input className="form-control" type="number" required min={2} max={40} value={participantLimit} onChange={(event) => setParticipantLimit(event.target.value)} /></label>
+              <label>Hours per phase (1 to 168)<input className="form-control" type="number" required min={1} max={168} value={phaseWindowHours} onChange={(event) => setPhaseWindowHours(event.target.value)} /></label>
             </div>
             <button className="btn btn-primary" type="submit" disabled={busy || proposition.trim().length < 10}>{busy ? 'Creating…' : 'Create pilot'}</button>
-          </form>
+          </form>}
         </div>
       </div>
     );
@@ -113,6 +121,7 @@ const StructuredDebatePage: React.FC = () => {
       <PageMeta title={debate ? `${debate.proposition} · Structured debate` : 'Structured debate'} description="An opt-in, evidence-linked structured-debate pilot on Wikitruth." />
       {error ? <Alert type="danger">{error}</Alert> : null}
       {success ? <Alert type="success">{success}</Alert> : null}
+      {!debate && !loading && error ? <Link to="/explore">Explore other entries</Link> : null}
       {loading ? <div className="wt-debate-loading"><LoadingSpinner message="Loading structured debate…" /></div> : null}
       {debate ? (
         <StructuredDebateWorkspace

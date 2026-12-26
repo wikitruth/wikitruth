@@ -77,6 +77,14 @@ const PHASE_LABELS: Record<StructuredDebatePhaseKey, string> = {
   closing: 'Closing',
 };
 
+function wholeNumber(value: unknown, label: string, min: number, max: number): number {
+  const number = typeof value === 'string' ? Number(value) : value;
+  if (typeof number !== 'number' || !Number.isInteger(number) || number < min || number > max) {
+    throw new StructuredDebateError(400, 'DEBATE_VALIDATION_ERROR', `${label} must be a whole number from ${min} to ${max}.`);
+  }
+  return number;
+}
+
 function requiredString(value: unknown, label: string, min: number, max: number): string {
   const text = String(value || '').trim();
   if (text.length < min || text.length > max) {
@@ -220,8 +228,8 @@ export async function createStructuredDebate(input: {
   const entry = await entrySnapshot(objectName, id);
   const objectType = objectTypeFor(objectName);
   const now = new Date();
-  const phaseWindowHours = Math.min(Math.max(Number(input.phaseWindowHours || 24), 1), 168);
-  const participantLimit = Math.min(Math.max(Number(input.participantLimit || 12), 2), 40);
+  const phaseWindowHours = wholeNumber(input.phaseWindowHours ?? 24, 'Hours per phase', 1, 168);
+  const participantLimit = wholeNumber(input.participantLimit ?? 12, 'Participant limit', 2, 40);
   const title = requiredString(entry.title, 'Entry title', 1, 300);
   const proposition = requiredString(input.proposition || title, 'Proposition', 10, 500);
 

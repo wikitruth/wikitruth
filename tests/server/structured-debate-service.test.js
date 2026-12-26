@@ -113,13 +113,14 @@ describe('opt-in structured-debate service', () => {
     contributionSequence = 30;
   });
 
-  async function createPilot() {
+  async function createPilot(overrides = {}) {
     const service = require('../../server/src/services/structuredDebateService');
     return service.createStructuredDebate({
       entryObjectName: 'topic',
       entryId: ENTRY_ID,
       proposition: 'Should this public claim be accepted after evidence review?',
       user: facilitator,
+      ...overrides,
     });
   }
 
@@ -134,6 +135,13 @@ describe('opt-in structured-debate service', () => {
       ...overrides,
     });
   }
+
+  it.each([
+    { participantLimit: 1 }, { participantLimit: 41 }, { participantLimit: 3.5 },
+    { phaseWindowHours: 0 }, { phaseWindowHours: 169 }, { phaseWindowHours: 'not numeric' },
+  ])('rejects an invalid pilot format instead of changing it silently: %j', async (format) => {
+    await expect(createPilot(format)).rejects.toMatchObject({ status: 400, code: 'DEBATE_VALIDATION_ERROR' });
+  });
 
   it('requires explicit versioned consent and exposes a privacy-bounded public projection', async () => {
     const service = require('../../server/src/services/structuredDebateService');
