@@ -1,0 +1,35 @@
+.wt-profile-header .wt-profile-name {
+  font-size: clamp(24px, 7vw, 36px);
+  text-wrap: balance;
+}
+
+@media (max-width: 767px) {
+  .nav.nav-tabs.wt-profile-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .nav.nav-tabs.wt-profile-tabs > li {
+    flex: 1 0 auto;
+    text-align: center;
+  }
+
+  .nav.nav-tabs.wt-profile-tabs > li > a {
+    margin: 0;
+    padding: 8px 6px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+
+  .wt-profile-tabs .fa {
+    display: block;
+    margin: 0 auto 3px;
+  }
+}
+
+@media (max-width: 359px) {
+  .nav.nav-tabs.wt-profile-tabs > li {
+    flex-basis: 50%;
+  }
+}

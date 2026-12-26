@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router';
 import DeterministicAvatar from '../common/DeterministicAvatar';
+import './profileShell.css';
 
 type ProfileTab = 'overview' | 'contributions' | 'topics' | 'journal' | 'following' | 'pages' | 'settings';
 
@@ -18,59 +19,43 @@ interface ProfileShellProps {
 
 const ProfileShell: React.FC<ProfileShellProps> = ({ username, activeTab, isOwnProfile, roles, children }) => {
   const baseProfilePath = isOwnProfile ? '/members/profile' : `/members/${encodeURIComponent(username)}`;
-  const journalPath = isOwnProfile ? '/members/profile/journal' : `/members/${encodeURIComponent(username)}/journal`;
+  const tabs: Array<{ id: ProfileTab; label: string; icon: string; ownOnly?: boolean }> = [
+    { id: 'overview', label: 'About', icon: 'user-circle' },
+    { id: 'contributions', label: 'Contributions', icon: 'folder-open' },
+    { id: 'topics', label: 'Topics', icon: 'folder' },
+    { id: 'journal', label: 'My Journal', icon: 'book', ownOnly: true },
+    { id: 'following', label: 'Following', icon: 'rss' },
+    { id: 'pages', label: 'My Pages', icon: 'file-text-o', ownOnly: true },
+    { id: 'settings', label: 'Settings', icon: 'cog', ownOnly: true },
+  ];
 
   return (
     <div>
       <h1 className="page-header wt-header wt-profile-header" title={username}>
         <DeterministicAvatar seed={username} label={username} size={72} className="wt-profile-avatar" />
         <br />
-        {username}
-        <div>
+        <span className="wt-profile-name">{username}</span>
+        {roles ? <div>
           Contributor
           {roles?.screener ? ' • Screener' : ''}
           {roles?.admin ? ' • Administrator' : ''}
           {roles?.reviewer ? ' • Reviewer' : ''}
-        </div>
+        </div> : <div>{activeTab === 'journal' && !isOwnProfile ? 'Journal' : tabs.find(tab => tab.id === activeTab)?.label}</div>}
       </h1>
 
-      <ul className="nav nav-tabs wt-tabs" role="tablist">
-        <li role="presentation" className={activeTab === 'overview' ? 'active' : ''}>
-          <Link to={baseProfilePath} role="tab">
-            <i className="fa fa-user-circle"></i> About
-          </Link>
-        </li>
-        <li role="presentation" className={activeTab === 'contributions' ? 'active' : ''}>
-          <Link to={`${baseProfilePath}/contributions`} role="tab">
-            <i className="fa fa-folder-open"></i> Contributions
-          </Link>
-        </li>
-        {isOwnProfile && (
-          <li role="presentation" className={activeTab === 'journal' ? 'active' : ''}>
-            <Link to={journalPath} role="tab">
-              <i className="fa fa-folder-open"></i> My Journal
+      <ul className="nav nav-tabs wt-tabs wt-profile-tabs" role="tablist" aria-label="Profile sections">
+        {tabs.filter(tab => !tab.ownOnly || isOwnProfile).map(tab => (
+          <li key={tab.id} role="presentation" className={activeTab === tab.id ? 'active' : ''}>
+            <Link
+              to={tab.id === 'overview' ? baseProfilePath : `${baseProfilePath}/${tab.id}`}
+              role="tab"
+              aria-selected={activeTab === tab.id}
+              aria-current={activeTab === tab.id ? 'page' : undefined}
+            >
+              <i className={`fa fa-${tab.icon}`} aria-hidden="true" /> {tab.label}
             </Link>
           </li>
-        )}
-        <li role="presentation" className={activeTab === 'following' ? 'active' : ''}>
-          <Link to={`${baseProfilePath}/following`} role="tab">
-            <i className="fa fa-rss"></i> Following
-          </Link>
-        </li>
-        {isOwnProfile && (
-          <li role="presentation" className={activeTab === 'pages' ? 'active' : ''}>
-            <Link to="/members/profile/pages" role="tab">
-              <i className="fa fa-book"></i> My Pages
-            </Link>
-          </li>
-        )}
-        {isOwnProfile && (
-          <li role="presentation" className={activeTab === 'settings' ? 'active' : ''}>
-            <Link to="/members/profile/settings" role="tab">
-              <i className="fa fa-cog"></i> Settings
-            </Link>
-          </li>
-        )}
+        ))}
       </ul>
 
       {children}

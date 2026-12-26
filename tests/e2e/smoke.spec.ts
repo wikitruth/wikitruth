@@ -233,12 +233,36 @@ test('profile tabs render topics, following, and pages', async ({ page }) => {
 
   await page.goto('/app/members/demo/topics');
   await expect(page.getByText(/demo topic/i)).toBeVisible();
-
-  await page.goto('/app/members/demo/following');
+  await expect(page.getByRole('tab', { name: 'Topics' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', { name: 'Following' }).click();
   await expect(page.getByText(/alice/i)).toBeVisible();
+  await page.getByRole('tab', { name: 'Topics' }).click();
+  await expect(page.getByText(/demo topic/i)).toBeVisible();
 
   await page.goto('/app/members/demo/pages/p1');
-  await expect(page.getByRole('heading', { name: /my page/i })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /\bmy page\b/i })).toBeVisible();
+});
+
+test('guest profiles link to public topics without owner-only actions', async ({ page }) => {
+  await page.route('**/api/members/demo/topics**', route => route.fulfill({ json: { success: true, topics: [] } }));
+  await page.goto('/app/members/demo/topics');
+  await expect(page.getByRole('tab', { name: 'Topics' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByText('New Topic')).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'My Journal' })).toHaveCount(0);
+});
+
+test('group comparison uses the configured legacy mount only when available', async ({ page }) => {
+  let legacyPostsPath: string | null = '/archive/groups/demo/1/posts';
+  await page.route('**/api/groups/entry/1/posts**', route => route.fulfill({
+    json: { success: true, group: { _id: '1', title: 'Demo', friendlyUrl: 'demo' }, posts: {}, legacyPostsPath },
+  }));
+  await page.goto('/app/groups/demo/1/posts');
+  const compare = page.getByRole('link', { name: 'Compare Legacy' });
+  await expect(compare).toHaveAttribute('href', legacyPostsPath);
+  legacyPostsPath = null;
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Demo Posts' })).toBeVisible();
+  await expect(compare).toHaveCount(0);
 });
 
 test('search page renders all parity result buckets', async ({ page }) => {

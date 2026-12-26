@@ -183,12 +183,17 @@ export = function (router: Router) {
         };
       };
 
+      const legacy = req.app.locals.legacyCompatibility;
+      const friendlyUrl = group.friendlyUrl || utils.urlify(group.title || '') || String(group._id);
       res.json({
         success: true,
+        legacyPostsPath: legacy?.mounted
+          ? `${legacy.mountPath}/groups/${encodeURIComponent(friendlyUrl)}/${group._id}/posts`
+          : null,
         group: {
           _id: group._id,
           title: group.title,
-          friendlyUrl: group.friendlyUrl || utils.urlify(group.title || ''),
+          friendlyUrl,
           privacyType: group.privacyType,
         },
         posts: {

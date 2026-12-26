@@ -18,6 +18,7 @@ const ProfileFollowing: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     const loadFollowing = async () => {
       if (!username) {
         setError('Username is required');
@@ -27,19 +28,22 @@ const ProfileFollowing: React.FC = () => {
 
       try {
         setLoading(true);
+        setError(null);
         const result = await apiService.getMemberFollowing(username);
+        if (!active) return;
         const following = result?.following || {};
         setPeople(Array.isArray(following.people) ? following.people : Array.isArray(following.users) ? following.users : []);
         setTopics(Array.isArray(following.topics) ? following.topics : []);
         setGroups(Array.isArray(following.groups) ? following.groups : []);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load following data');
+        if (active) setError(err instanceof Error ? err.message : 'Failed to load following data');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
-    loadFollowing();
+    void loadFollowing();
+    return () => { active = false; };
   }, [username]);
 
   if (loading) {

@@ -6,6 +6,7 @@ import PageHeader from '../../../components/common/PageHeader';
 import GroupNavigation from '../../../components/Groups/GroupNavigation';
 import LoadingSpinner from '../../../components/LoadingSpinner';
 import apiService from '../../../services/api';
+import { isSafeInternalReturnUrl } from '../../../utils/authFlow';
 import type { LegacyEntity } from '../../../types/legacy';
 import type { Answer, Argument, Artifact, Issue, Opinion, Question, Topic } from '../../../types';
 import TopicEntryRow from '../../../components/EntryRow/TopicEntryRow';
@@ -20,12 +21,14 @@ const GroupPosts: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
   const [group, setGroup] = useState<LegacyEntity | null>(null);
+  const [legacyPath, setLegacyPath] = useState<string | null>(null);
   const [posts, setPosts] = useState<Record<string, LegacyEntity[]>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const activeTab = String(searchParams.get('tab') || 'all').trim().toLowerCase();
 
   useEffect(() => {
+    let active = true;
     const fetchGroupPosts = async () => {
       if (!id) {
         setError('Group ID is required');
@@ -33,7 +36,11 @@ const GroupPosts: React.FC = () => {
         return;
       }
       try {
+        setError(null);
+        setLoading(true);
         const result = await apiService.getGroupPosts(id, 25);
+        if (!active) return;
+        setLegacyPath(isSafeInternalReturnUrl(result.legacyPostsPath) ? result.legacyPostsPath || null : null);
         const groupModel = (result?.group || null) as LegacyEntity | null;
         const buckets = result?.posts || {};
         setGroup(groupModel);
@@ -47,13 +54,14 @@ const GroupPosts: React.FC = () => {
           answers: buckets.answers || [],
         });
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load group');
+        if (active) setError(err instanceof Error ? err.message : 'Failed to load group');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
-    fetchGroupPosts();
+    void fetchGroupPosts();
+    return () => { active = false; };
   }, [id]);
 
   if (loading) {
@@ -127,9 +135,11 @@ const GroupPosts: React.FC = () => {
         <Link to={`/questions/create?group=${group._id}`} className="btn btn-info">
           <i className="fa fa-plus"></i> New Question
         </Link>{' '}
-        <a href={`/groups/${group._id}/posts`} className="btn btn-default" target="_blank" rel="noopener noreferrer">
-          <i className="fa fa-external-link"></i> Compare Legacy
-        </a>
+        {legacyPath && (
+          <a href={legacyPath} className="btn btn-default" target="_blank" rel="noopener noreferrer">
+            <i className="fa fa-external-link" aria-hidden="true"></i> Compare Legacy
+          </a>
+        )}
       </div>
 
       {activeTab !== 'all' && (

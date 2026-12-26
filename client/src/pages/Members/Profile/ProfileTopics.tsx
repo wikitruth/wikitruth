@@ -9,13 +9,15 @@ import type { LegacyEntity } from '../../../types/legacy';
 
 const ProfileTopics: React.FC = () => {
   const { username: routeUsername } = useParams<{ username?: string }>();
-  const { user } = useAuth();
+  const { user, activeRole } = useAuth();
   const username = routeUsername || user?.username || '';
+  const isOwnProfile = Boolean(user?.username && user.username === username);
   const [topics, setTopics] = useState<LegacyEntity[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    let active = true;
     const loadTopics = async () => {
       if (!username) {
         setError('Username is required');
@@ -25,16 +27,18 @@ const ProfileTopics: React.FC = () => {
 
       try {
         setLoading(true);
+        setError(null);
         const result = await apiService.getMemberTopics(username, 100);
-        setTopics(Array.isArray(result?.topics) ? result.topics : []);
+        if (active) setTopics(Array.isArray(result?.topics) ? result.topics : []);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load profile topics');
+        if (active) setError(err instanceof Error ? err.message : 'Failed to load profile topics');
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
-    loadTopics();
+    void loadTopics();
+    return () => { active = false; };
   }, [username]);
 
   if (loading) {
@@ -46,12 +50,14 @@ const ProfileTopics: React.FC = () => {
   }
 
   return (
-    <ProfileShell username={username} activeTab="topics" isOwnProfile={Boolean(user?.username && user.username === username)}>
-      <div style={{ marginTop: '20px' }}>
-        <Link className="btn btn-default" to="/topics/create" role="button">
-          <i className="fa fa-folder-open"></i> New Category
-        </Link>
-      </div>
+    <ProfileShell username={username} activeTab="topics" isOwnProfile={isOwnProfile}>
+      {isOwnProfile && activeRole !== 'reader' && (
+        <div style={{ marginTop: '20px' }}>
+          <Link className="btn btn-default" to="/topics/create">
+            <i className="fa fa-folder-open" aria-hidden="true"></i> New Topic
+          </Link>
+        </div>
+      )}
       <ul className="list-group wt-list" style={{ marginTop: '20px' }}>
         {topics.length === 0 ? (
           <li className="list-group-item">No topics found.</li>

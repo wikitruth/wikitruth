@@ -282,6 +282,7 @@ export interface GroupEntryResponse extends ApiBaseResponse {
 
 export interface GroupPostsResponse extends ApiBaseResponse {
   group?: LegacyEntity;
+  legacyPostsPath?: string | null;
   posts?: EntityBuckets;
 }
 
