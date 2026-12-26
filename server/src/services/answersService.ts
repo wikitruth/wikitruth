@@ -21,10 +21,9 @@ async function getAnswersList(query: ServiceQuery, options: ServiceListOptions =
   const limit = options.limit ?? 50;
   const sort = (options.sort ?? { editDate: -1 }) as ServiceSort;
   
-  const results = await db.Answer.find(query)
-    .sort(sort)
-    .limit(limit)
-    .lean();
+  const cursor = db.Answer.find(query).sort(sort);
+  if (options.skip) cursor.skip(options.skip);
+  const results = await cursor.limit(limit).lean();
   
   await flowUtils.setEntryParents(results, constants.OBJECT_TYPES.answer);
   await flowUtils.setEditorsUsername(results);

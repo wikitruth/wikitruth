@@ -1,5 +1,5 @@
 'use strict';
-import { entryListScope } from './entryListScope';
+import { entryListScope, replyBatch, replyPageOptions } from './entryListScope';
 import type { FlowUtilsModule, ConstantsModule, UtilsModule } from '../../types/legacyModules';
 
 import type { Router } from 'express';
@@ -31,8 +31,9 @@ function attachAnswers(router: Router) {
       applyViewModeFilter(req, query, (model.screening as { status?: unknown } | undefined)?.status);
       
       
-      const results = await answersService.getAnswersList(query, { limit: 50 });
-      model.answers = results;
+      const results = await answersService.getAnswersList(query, replyPageOptions(req.query.page));
+      model.answers = results.slice(0, replyBatch);
+      model.hasMore = results.length > replyBatch;
       
       delete model.screening;
       res.json(model);

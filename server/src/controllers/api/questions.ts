@@ -137,10 +137,7 @@ async function GET_question_entry(req: WikitruthRequest, res: WikitruthResponse)
 
   const [answers, issues, opinions] = await Promise.all([
     db.Answer.find(withViewModeFilter(req, {
-      $or: [
-        { questionId: questionId },
-        { ownerType: constants.OBJECT_TYPES.question, ownerId: questionId },
-      ],
+      ...entryListScope('answer', { question: questionId }),
       private: false,
     })).sort({ editDate: -1 }).limit(5).lean(),
     db.Issue.find(withViewModeFilter(req, {

@@ -6,6 +6,7 @@ export type ServiceSort = Record<string, 1 | -1>;
 
 export interface ServiceListOptions {
   limit?: number;
+  skip?: number;
   sort?: ServiceSort;
   req?: Request;
 }
@@ -26,6 +27,7 @@ export interface LeanFindChain<TEntry> {
 }
 
 export interface LeanLimitChain<TEntry> {
+  skip(offset: number): LeanLimitChain<TEntry>;
   limit(limit: number): {
     lean(): Promise<TEntry[]>;
   };

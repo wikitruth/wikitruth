@@ -1,5 +1,5 @@
 'use strict';
-import { entryListScope } from './entryListScope';
+import { entryListScope, replyBatch, replyPageOptions } from './entryListScope';
 import type { FlowUtilsModule, ConstantsModule } from '../../types/legacyModules';
 
 import type { Router } from 'express';
@@ -80,9 +80,9 @@ async function GET_opinions(req: WikitruthRequest, res: WikitruthResponse) {
     query.$or = [{ 'extras.classification': 'general' }, { 'extras.classification': { $exists: false } }];
   }
   
-  const results = await opinionsService.getOpinionsList(query, { limit: 50 });
-  
-  model.opinions = results;
+  const results = await opinionsService.getOpinionsList(query, replyPageOptions(req.query.page));
+  model.opinions = results.slice(0, replyBatch);
+  model.hasMore = results.length > replyBatch;
   
   // Remove screening model from response (it's server-side only)
   delete model.screening;

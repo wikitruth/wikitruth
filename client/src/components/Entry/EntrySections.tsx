@@ -1,14 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import { Link, useLocation } from 'react-router';
 import { useContentVisibility } from '../../context/ContentVisibilityContext';
-import apiService from '../../services/api';
+import { useReplyList } from '../../hooks/useReplyList';
 import type { Answer, Opinion } from '../../types';
 import type { LegacyEntity } from '../../types/legacy';
 import { scopedCreatePath, type EntryParent } from '../../utils/entryListScope';
 import AnswerEntryRow from '../EntryRow/AnswerEntryRow';
 import OpinionEntryRow from '../EntryRow/OpinionEntryRow';
 import LoadingSpinner from '../LoadingSpinner';
-import Alert from '../common/Alert';
+import ReplyListMore from './ReplyListMore';
 import PageTabs from '../common/PageTabs';
 
 interface EntrySectionsProps {
@@ -20,26 +20,13 @@ interface EntrySectionsProps {
 
 function Replies({ kind, id, answers }: { kind: EntryParent; id: string; answers: boolean }) {
   const { effectiveView } = useContentVisibility();
-  const [rows, setRows] = useState<LegacyEntity[] | null>(null);
-  const [error, setError] = useState(false);
+  const list = useReplyList({ kind: answers ? 'answers' : 'opinions', parent: kind, id, view: effectiveView });
+  const { rows } = list;
   const label = answers ? 'answers' : 'comments';
   const create = scopedCreatePath(answers ? '/answers/create' : '/opinions/create', kind, id);
 
-  useEffect(() => {
-    let active = true;
-    setRows(null);
-    setError(false);
-    const request = answers
-      ? apiService.getAnswers(id, effectiveView)
-      : apiService.getOpinions(id, effectiveView, undefined, kind);
-    void request.then(data => {
-      if (active) setRows((answers ? data.answers : data.opinions) || []);
-    }).catch(() => { if (active) setError(true); });
-    return () => { active = false; };
-  }, [answers, effectiveView, id, kind]);
-
-  if (error) return <Alert type="danger">Unable to load {label}. Please try again.</Alert>;
-  if (!rows) return <LoadingSpinner message={`Loading ${label}...`} />;
+  if (!rows.length && list.failed) return <ReplyListMore list={list} label={label} />;
+  if (!rows.length && list.loading) return <LoadingSpinner message={`Loading ${label}...`} />;
   return (
     <section aria-label={answers ? 'Answers' : 'Comments'}>
       <p>
@@ -53,6 +40,7 @@ function Replies({ kind, id, answers }: { kind: EntryParent; id: string; answers
             : <OpinionEntryRow key={row._id} opinion={row as unknown as Opinion} />)}
         </ul>
       ) : null}
+      <ReplyListMore list={list} label={label} />
     </section>
   );
 }

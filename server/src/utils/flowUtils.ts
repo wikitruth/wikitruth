@@ -1,5 +1,6 @@
 'use strict';
 
+import { answerParentQuery, answerQuestionId } from './answerParent';
 import * as utilsMod from './utils';
 import constantsMod from '../models/constants';
 import pathsMod from '../models/paths';
@@ -173,7 +174,8 @@ async function setEntryParents(items: Array<Record<string, unknown>> | undefined
       break;
     case constants.OBJECT_TYPES.answer:
       (items as ParentItem[]).forEach(function(item: ParentItem) {
-        if (item.questionId) questionIds.push(item.questionId.valueOf());
+        const questionId = answerQuestionId(item);
+        if (questionId) questionIds.push(questionId.valueOf());
       });
       break;
     case constants.OBJECT_TYPES.question:
@@ -373,7 +375,8 @@ async function setEntryParents(items: Array<Record<string, unknown>> | undefined
       break;
     case constants.OBJECT_TYPES.answer:
       (items as ParentItem[]).forEach(function(item: ParentItem) {
-        if (item.questionId) item.parentQuestion = questions[item.questionId.valueOf()];
+        const questionId = answerQuestionId(item);
+        if (questionId) item.parentQuestion = questions[questionId.valueOf()];
       });
       break;
     case constants.OBJECT_TYPES.question:
@@ -867,7 +870,7 @@ async function setEntryModels(query: Record<string, unknown> | undefined, req: {
     req.query.answer = query.ownerId;
     await setAnswerModel(req, model);
     if (model.answer) {
-      const q = { ownerType: constants.OBJECT_TYPES.question, ownerId: model.answer.questionId };
+      const q = { ownerType: constants.OBJECT_TYPES.question, ownerId: answerQuestionId(model.answer) };
       await setEntryModels(q, req, model);
     }
   } else if (query.ownerType === constants.OBJECT_TYPES.issue) {
@@ -1445,25 +1448,25 @@ async function updateChildrenCount(entryId: unknown, entryType: number | undefin
       await async.parallel({
         accepted: async () => {
           answers.accepted = await countDocumentsWithSession(db.Answer, {
-            questionId: entryId,
+            ...answerParentQuery(entryId),
             'screening.status': constants.SCREENING_STATUS.status1.code,
           }, session);
         },
         pending: async () => {
           answers.pending = await countDocumentsWithSession(db.Answer, {
-            questionId: entryId,
+            ...answerParentQuery(entryId),
             'screening.status': constants.SCREENING_STATUS.status0.code,
           }, session);
         },
         rejected: async () => {
           answers.rejected = await countDocumentsWithSession(db.Answer, {
-            questionId: entryId,
+            ...answerParentQuery(entryId),
             'screening.status': constants.SCREENING_STATUS.status2.code,
           }, session);
         },
         archived: async () => {
           answers.archived = await countDocumentsWithSession(db.Answer, {
-            questionId: entryId,
+            ...answerParentQuery(entryId),
             'screening.status': constants.SCREENING_STATUS.status3.code,
           }, session);
         },
@@ -1881,7 +1884,7 @@ async function syncChildren(parent: SyncParent, options: SyncOptions) {
   };
 
   const syncChildAnswers = async function() {
-    const children = await db.Answer.find({ questionId: parent._id });
+    const children = await db.Answer.find(answerParentQuery(parent._id));
     if (children.length === 0) return;
     await async.each(children, async function(child: SyncChild) {
       let categoryChanged = false, oldCategoryId = child.categoryId;
@@ -2081,7 +2084,7 @@ async function syncCategoryId(entry: SyncChild, options: SyncOptions) {
       return;
 
     case constants.OBJECT_TYPES.answer:
-      let question = await db.Question.findOne({ _id: entry.questionId });
+      let question = await db.Question.findOne({ _id: answerQuestionId(entry) });
       entry.categoryId = question.categoryId;
       entry.private = question.private;
       entry.groupId = question.groupId;
@@ -2665,7 +2668,7 @@ function buildParentUrl(req: { user?: { username?: string } }, entry: ParentUrlE
       return entry.parentId ? getBaseUrl(entry) + '/artifact/' + entry.parentId : buildRedirectUrl(entry);
 
     case constants.OBJECT_TYPES.answer:
-      return getBaseUrl(entry) + '/question/' + entry.questionId;
+      return getBaseUrl(entry) + '/question/' + answerQuestionId(entry);
 
     case constants.OBJECT_TYPES.question:
     case constants.OBJECT_TYPES.issue:
@@ -2842,7 +2845,7 @@ function getParent(entity: { parentId?: unknown; ownerId?: unknown; ownerType?: 
       };
     case constants.OBJECT_TYPES.answer:
       return {
-        entryId: entity.questionId,
+        entryId: answerQuestionId(entity),
         entryType: constants.OBJECT_TYPES.question,
       };
     case constants.OBJECT_TYPES.opinion:

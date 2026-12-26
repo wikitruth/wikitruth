@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router';
 import { listContext, scopedCreatePath } from '../utils/entryListScope';
-import apiService from '../services/api';
+import { useReplyList } from '../hooks/useReplyList';
+import ReplyListMore from '../components/Entry/ReplyListMore';
 import LoadingSpinner from '../components/LoadingSpinner';
 import OpinionEntryRow from '../components/EntryRow/OpinionEntryRow';
 import Breadcrumb from '../components/common/Breadcrumb';
@@ -11,19 +12,14 @@ import Input from '../components/Form/Input';
 import PageMeta from '../components/common/PageMeta';
 import Select from '../components/Form/Select';
 import ContentViewFilter, { type ViewMode } from '../components/common/ContentViewFilter';
-import Alert from '../components/common/Alert';
 import EmptyState from '../components/common/EmptyState';
 import { useAuth } from '../context/AuthContext';
-import type { LegacyEntity } from '../types/legacy';
 import type { Opinion } from '../types';
 import { normalizeOpinionClassification, type OpinionClassification } from '../components/Entry/OpinionClassificationLabel';
 import { ContentVisibilityScope } from '../context/ContentVisibilityContext';
 import { usePageContentVisibility } from '../hooks/usePageContentVisibility';
 
 const OpinionsPage: React.FC = () => {
-  const [opinions, setOpinions] = useState<LegacyEntity[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('editDate');
   const [classification, setClassification] = useState<'all' | OpinionClassification>('all');
@@ -33,22 +29,9 @@ const OpinionsPage: React.FC = () => {
   const itemsPerPage = 20;
   const { user, activeRole } = useAuth();
 
-  useEffect(() => {
-    let current = true;
-    setLoading(true);
-    setError(null);
-    setCurrentPage(1);
-    void apiService.getOpinions(parentId, effectiveView, classification, parent)
-      .then(result => {
-        if (current) setOpinions(result.opinions || []);
-      })
-      .catch(() => {
-        if (!current) return;
-        setError('Failed to load opinions');
-      })
-      .finally(() => { if (current) setLoading(false); });
-    return () => { current = false; };
-  }, [effectiveView, parentId, parent, classification]);
+  const list = useReplyList({ kind: 'opinions', parent, classification, id: parentId, view: effectiveView });
+  const opinions = list.rows;
+  useEffect(() => { setCurrentPage(1); }, [effectiveView, parentId, parent, classification]);
 
   // Filter and sort opinions
   const filteredAndSortedOpinions = React.useMemo(() => {
@@ -60,7 +43,7 @@ const OpinionsPage: React.FC = () => {
       filtered = filtered.filter(
         (opinion) =>
           opinion.title?.toLowerCase().includes(query) ||
-          opinion.description?.toLowerCase().includes(query)
+          (opinion.description || opinion.content || opinion.contentPreview || '').toLowerCase().includes(query)
       );
     }
     if (classification !== 'all') {
@@ -98,13 +81,8 @@ const OpinionsPage: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  if (loading) {
-    return <LoadingSpinner message="Loading opinions..." />;
-  }
-
-  if (error) {
-    return <Alert type="danger">{error}</Alert>;
-  }
+  if (!opinions.length && list.failed) return <ReplyListMore list={list} label="opinions" />;
+  if (!opinions.length && list.loading) return <LoadingSpinner message="Loading opinions..." />;
 
   const breadcrumbItems = [
     { title: 'Home', url: '/' },
@@ -227,6 +205,7 @@ const OpinionsPage: React.FC = () => {
           description="Try adjusting your search criteria."
         />
       )}
+      {(currentPage >= totalPages || searchQuery) && <ReplyListMore list={list} label="opinions" />}
     </div></ContentVisibilityScope>
   );
 };

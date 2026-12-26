@@ -503,8 +503,8 @@ class ApiService {
   }
 
   // Opinions
-  async getOpinions(parentId?: string, view?: string, classification?: string, parent: EntryParent = 'topic'): Promise<LegacyApiResponse> {
-    return this.request<LegacyApiResponse>(listPath('opinions', parent, parentId, view, classification));
+  async getOpinions(parentId?: string, view?: string, classification?: string, parent: EntryParent = 'topic', page = 1): Promise<LegacyApiResponse> {
+    return this.request<LegacyApiResponse>(listPath('opinions', parent, parentId, view, classification, page));
   }
 
   async getOpinionEntry(id: string, view?: string): Promise<OpinionEntryResponse> {
@@ -543,8 +543,8 @@ class ApiService {
   }
 
   // Answers
-  async getAnswers(questionId?: string, view?: string): Promise<LegacyApiResponse> {
-    return this.request<LegacyApiResponse>(listPath('answers', 'question', questionId, view));
+  async getAnswers(questionId?: string, view?: string, page = 1): Promise<LegacyApiResponse> {
+    return this.request<LegacyApiResponse>(listPath('answers', 'question', questionId, view, undefined, page));
   }
 
   async getAnswerEntry(id: string, view?: string): Promise<AnswerEntryResponse> {

@@ -107,6 +107,7 @@ export interface LegacyEntity {
 }
 
 export interface LegacyResponse extends Record<string, unknown> {
+  hasMore?: boolean;
   topic?: LegacyEntity;
   argument?: LegacyEntity;
   question?: LegacyEntity;

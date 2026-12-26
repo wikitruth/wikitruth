@@ -3,7 +3,8 @@ import { Link } from 'react-router';
 import LoadingSpinner from '../components/LoadingSpinner';
 import AnswerEntryRow from '../components/EntryRow/AnswerEntryRow';
 import { scopedCreatePath } from '../utils/entryListScope';
-import apiService from '../services/api';
+import { useReplyList } from '../hooks/useReplyList';
+import ReplyListMore from '../components/Entry/ReplyListMore';
 import Breadcrumb from '../components/common/Breadcrumb';
 import PageHeader from '../components/common/PageHeader';
 import Pagination from '../components/common/Pagination';
@@ -11,18 +12,13 @@ import Input from '../components/Form/Input';
 import PageMeta from '../components/common/PageMeta';
 import Select from '../components/Form/Select';
 import ContentViewFilter, { type ViewMode } from '../components/common/ContentViewFilter';
-import Alert from '../components/common/Alert';
 import EmptyState from '../components/common/EmptyState';
 import { useAuth } from '../context/AuthContext';
-import type { LegacyEntity } from '../types/legacy';
 import type { Answer } from '../types';
 import { ContentVisibilityScope } from '../context/ContentVisibilityContext';
 import { usePageContentVisibility } from '../hooks/usePageContentVisibility';
 
 const AnswersPage: React.FC = () => {
-  const [answers, setAnswers] = useState<LegacyEntity[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('editDate');
   const { searchParams, override: viewMode, effectiveView, defaultLabel, setOverride } = usePageContentVisibility();
@@ -31,22 +27,9 @@ const AnswersPage: React.FC = () => {
   const itemsPerPage = 20;
   const { user, activeRole } = useAuth();
 
-  useEffect(() => {
-    let current = true;
-    setLoading(true);
-    setError(null);
-    setCurrentPage(1);
-    void apiService.getAnswers(parentId, effectiveView)
-      .then(result => {
-        if (current) setAnswers(result.answers || []);
-      })
-      .catch(() => {
-        if (!current) return;
-        setError('Failed to load answers');
-      })
-      .finally(() => { if (current) setLoading(false); });
-    return () => { current = false; };
-  }, [effectiveView, parentId]);
+  const list = useReplyList({ kind: 'answers', parent: 'question', id: parentId, view: effectiveView });
+  const answers = list.rows;
+  useEffect(() => { setCurrentPage(1); }, [effectiveView, parentId]);
 
   // Filter and sort answers
   const filteredAndSortedAnswers = React.useMemo(() => {
@@ -58,7 +41,7 @@ const AnswersPage: React.FC = () => {
       filtered = filtered.filter(
         (answer) =>
           answer.title?.toLowerCase().includes(query) ||
-          answer.description?.toLowerCase().includes(query)
+          (answer.description || answer.content || answer.contentPreview || '').toLowerCase().includes(query)
       );
     }
 
@@ -91,13 +74,8 @@ const AnswersPage: React.FC = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  if (loading) {
-    return <LoadingSpinner message="Loading answers..." />;
-  }
-
-  if (error) {
-    return <Alert type="danger">Error loading answers: {error}</Alert>;
-  }
+  if (!answers.length && list.failed) return <ReplyListMore list={list} label="answers" />;
+  if (!answers.length && list.loading) return <LoadingSpinner message="Loading answers..." />;
 
   const breadcrumbItems = [
     { title: 'Home', url: '/' },
@@ -205,6 +183,7 @@ const AnswersPage: React.FC = () => {
           description="Try adjusting your search criteria."
         />
       )}
+      {(currentPage >= totalPages || searchQuery) && <ReplyListMore list={list} label="answers" />}
     </div></ContentVisibilityScope>
   );
 };
