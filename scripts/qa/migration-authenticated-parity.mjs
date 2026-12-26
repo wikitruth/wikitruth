@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { showPasswordForm } from './browser-auth.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
@@ -304,7 +305,7 @@ async function openLegacyEntryActionsMenu(page) {
 
 async function tryLoginViaModern(page) {
   await page.goto(`${baseUrl}/login`, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await page.waitForSelector('input[name="username"]', { timeout: 15000 });
+  await showPasswordForm(page);
   await page.fill('input[name="username"]', credentials.username);
   await page.fill('input[name="password"]', credentials.password);
 
@@ -326,7 +327,7 @@ async function tryLoginViaModern(page) {
 
 async function trySignupViaModern(page) {
   await page.goto(`${baseUrl}/signup`, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await page.waitForSelector('input[name="username"]', { timeout: 15000 });
+  await showPasswordForm(page);
 
   await page.fill('input[name="username"]', credentials.username);
   await page.fill('input[name="email"]', credentials.email);

@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import bcrypt from 'bcrypt';
 import mongoose from 'mongoose';
+import { assertLocalPilotTargets } from './epistemic-pilot-support.mjs';
 
 const require = createRequire(import.meta.url);
 const config = require('../../server/src/config/config.js');
@@ -81,6 +82,8 @@ async function createDisposableIdentity(connection) {
 async function removeDisposableIdentity(connection, identity) {
   if (!identity) return;
   await Promise.all([
+    connection.collection('sessions').deleteMany({ session: { $regex: String(identity.userId) } }),
+    connection.collection('websessions').deleteMany({ userId: identity.userId }),
     connection.collection('users').deleteOne({ _id: identity.userId }),
     connection.collection('accounts').deleteOne({ _id: identity.accountId }),
     connection.collection('admins').deleteOne({ _id: identity.adminId }),
@@ -106,6 +109,7 @@ async function scrubManifest(identity) {
 }
 
 async function main() {
+  assertLocalPilotTargets(baseUrl, config.mongodb.uri);
   const connection = await mongoose.createConnection(config.mongodb.uri, { serverSelectionTimeoutMS: 10_000 }).asPromise();
   let identity = null;
   let captureError = null;

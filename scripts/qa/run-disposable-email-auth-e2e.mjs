@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import mongoose from 'mongoose';
-import { assertLocalPilotTargets } from './epistemic-pilot-support.mjs';
+import { assertDevelopmentPort, assertLocalPilotTargets } from './epistemic-pilot-support.mjs';
 
 const require = createRequire(import.meta.url);
 const config = require('../../server/src/config/config.js');
@@ -22,7 +22,7 @@ function assertSafeTargets() {
   const canonical = new URL(config.webAuthn?.canonicalOrigin || '');
   assert.equal(target.origin, canonical.origin, 'Email-auth QA must use the configured canonical origin');
   assert.equal(target.protocol, 'https:', 'Email-auth QA requires HTTPS');
-  assert.equal(target.port, '9443', 'Email-auth QA refuses non-development HTTPS ports');
+  assertDevelopmentPort(target, config.https.port);
   assert.equal(config.emailAuth?.enabled, true, 'Email-code authentication is disabled');
   assert.notEqual(process.env.NODE_ENV, 'production', 'Email-auth QA requires development code delivery');
 }

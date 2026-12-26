@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { loginWithPassword } from './browser-auth.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -68,14 +69,6 @@ async function insertIdentity(connection, prefix, withPlatformAdmin) {
     search: [username, email],
   });
   return { username, email, password, userId, accountId, adminId };
-}
-
-async function login(page, identity) {
-  await page.goto(`${baseUrl}/login`, { waitUntil: 'domcontentloaded' });
-  await page.getByLabel('Username or Email').fill(identity.username);
-  await page.getByLabel('Password').fill(identity.password);
-  await page.getByRole('button', { name: 'Sign In', exact: true }).click();
-  await page.waitForURL((url) => url.pathname !== '/login', { timeout: 20_000 });
 }
 
 async function waitForStatus(page, text) {
@@ -232,6 +225,7 @@ async function cleanup(connection, identities, fixture) {
   const cleanupTasks = [
     connection.collection('civicentrylinks').deleteMany({ civicRecordId: { $in: recordIds } }),
     connection.collection('entryrevisions').deleteMany({ objectId: { $in: recordIds } }),
+    connection.collection('websessions').deleteMany({ userId: { $in: userIds } }),
     connection.collection('notifications').deleteMany({ userId: { $in: userIds } }),
     connection.collection('tenantmemberships').deleteMany({ userId: { $in: userIds } }),
     connection.collection('jurisdictions').deleteMany({ code: fixture.jurisdictionCode }),
@@ -252,6 +246,7 @@ async function cleanup(connection, identities, fixture) {
     accounts: await connection.collection('accounts').countDocuments({ _id: { $in: accountIds } }),
     administrators: await connection.collection('admins').countDocuments({ _id: { $in: adminIds } }),
     sessions: sessionPattern ? await connection.collection('sessions').countDocuments({ session: { $regex: sessionPattern } }) : 0,
+    websessions: await connection.collection('websessions').countDocuments({ userId: { $in: userIds } }),
     memberships: await connection.collection('tenantmemberships').countDocuments({ userId: { $in: userIds } }),
     jurisdictions: await connection.collection('jurisdictions').countDocuments({ code: fixture.jurisdictionCode }),
     records: await connection.collection('civicrecords').countDocuments({ _id: { $in: recordIds } }),
@@ -305,7 +300,7 @@ async function main() {
     observeConsole(adminPage, consoleErrors, environmentWarnings);
     observeConsole(contributorPage, consoleErrors, environmentWarnings);
 
-    await login(adminPage, admin);
+    await loginWithPassword(adminPage, baseUrl, admin);
     steps.push('platform-admin-login');
     await provisionFixphTenantAdmin(adminPage, admin);
     steps.push('explicit-tenant-admin-provision');
@@ -315,7 +310,7 @@ async function main() {
     steps.push('membership-assign');
     steps.push('jurisdiction-create-update');
 
-    await login(contributorPage, contributor);
+    await loginWithPassword(contributorPage, baseUrl, contributor);
     steps.push('tenant-member-login');
     await exerciseContributorWorkflow(contributorPage, fixture, artifact);
     steps.push('record-create-update');

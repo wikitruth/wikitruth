@@ -14,7 +14,7 @@ async function disableConditionalPasskeys(page: import('@playwright/test').Page)
 
 async function requestDevelopmentCode(page: import('@playwright/test').Page, email: string) {
   await page.getByLabel('Email *', { exact: true }).fill(email);
-  await page.getByRole('button', { name: 'Email me a sign-in code' }).click();
+  await page.getByRole('button', { name: 'Continue with email' }).click();
   await expect(page.getByLabel('Six-digit code *', { exact: true })).toBeVisible();
   const code = (await page.locator('.wt-email-auth-panel .help-block strong').innerText()).trim();
   expect(code).toMatch(/^\d{6}$/);
@@ -30,7 +30,9 @@ test.describe('email-code authentication', () => {
     const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 390, height: 844 } });
     const page = await context.newPage();
     await disableConditionalPasskeys(page);
-    await page.goto('https://fixthephilippines.org:9443/login');
+    const tenant = new URL(String(process.env.EMAIL_AUTH_CANONICAL_ORIGIN));
+    tenant.hostname = 'fixthephilippines.org';
+    await page.goto(`${tenant.origin}/login`);
 
     await expect(page.locator('body')).toHaveAttribute('data-application', 'fixtheph');
     const continueLink = page.getByRole('link', { name: 'Continue with email on Wikitruth' });
@@ -40,7 +42,7 @@ test.describe('email-code authentication', () => {
     expect(canonicalAuthOrigin).toBeTruthy();
     expect(destination.origin).toBe(canonicalAuthOrigin);
     expect(destination.pathname).toBe('/login');
-    expect(destination.searchParams.get('targetOrigin')).toBe('https://fixthephilippines.org:9443');
+    expect(destination.searchParams.get('targetOrigin')).toBe(tenant.origin);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
     await context.close();
   });
@@ -54,7 +56,7 @@ test.describe('email-code authentication', () => {
     await disableConditionalPasskeys(page);
 
     await page.goto('/login');
-    await expect(page.getByRole('checkbox', { name: 'Keep me signed in on this device for 30 days' })).toBeChecked();
+    await expect(page.getByRole('checkbox', { name: 'Keep me signed in' })).toBeChecked();
     await requestDevelopmentCode(page, email);
     await expect(page.getByLabel('Username *', { exact: true })).toBeVisible();
     await page.getByLabel('Username *', { exact: true }).fill(username);
@@ -73,9 +75,9 @@ test.describe('email-code authentication', () => {
 
     await page.goto('/logout');
     await expect(page).toHaveURL(/\/login$/);
-    await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
     await expect(page.getByRole('button', { name: `Account menu for ${username}` })).toHaveCount(0);
-    await page.getByRole('checkbox', { name: 'Keep me signed in on this device for 30 days' }).uncheck();
+    await page.getByRole('checkbox', { name: 'Keep me signed in' }).uncheck();
     await requestDevelopmentCode(page, email);
     await expect(page).toHaveURL(/\/$/);
     await page.goto('/account/settings#sessions');

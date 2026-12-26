@@ -7,7 +7,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import mongoose from 'mongoose';
-import { assertLocalPilotTargets } from './epistemic-pilot-support.mjs';
+import { assertDevelopmentPort, assertLocalPilotTargets } from './epistemic-pilot-support.mjs';
 
 const require = createRequire(import.meta.url);
 const config = require('../../server/src/config/config.js');
@@ -22,7 +22,7 @@ function assertSafeTargets() {
   const canonical = new URL(config.webAuthn?.canonicalOrigin || '');
   assert.equal(target.origin, canonical.origin, 'Passkey QA must use the configured canonical origin');
   assert.equal(target.protocol, 'https:', 'Passkey QA requires HTTPS');
-  assert.equal(target.port, '9443', 'Passkey QA refuses non-development HTTPS ports');
+  assertDevelopmentPort(target, config.https.port);
   assert.equal(config.webAuthn?.enabled, true, 'Passkeys are disabled');
   assert.equal(config.webAuthn?.passwordlessEnabled, true, 'Passwordless signup is disabled');
 }
@@ -64,6 +64,7 @@ async function cleanup(connection, username) {
     reputationsnapshots: userId ? { userId } : { _id: { $exists: false } },
     notifications: userId ? { userId } : { _id: { $exists: false } },
     sessions: userId ? { session: { $regex: String(userId) } } : { _id: { $exists: false } },
+    websessions: userId ? { userId } : { _id: { $exists: false } },
     accounts: accountId ? { _id: accountId } : { _id: { $exists: false } },
     users: { username },
   };

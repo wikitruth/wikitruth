@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { loginWithPassword } from './browser-auth.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -19,21 +20,6 @@ const runDate = new Date().toISOString().slice(0, 10);
 const outDir = process.argv[3] || path.join('docs', 'qa', 'artifacts', `agent-browser-disposable-${runDate}`);
 const browserChannel = process.env.WT_AGENT_BROWSER_CHANNEL || 'chrome';
 const headless = !['0', 'false', 'no'].includes(String(process.env.WT_AGENT_BROWSER_HEADLESS || 'true').toLowerCase());
-
-async function login(page, identity) {
-  await page.goto(`${baseUrl}/login`, { waitUntil: 'domcontentloaded' });
-  const usernameField = page.getByLabel('Username or Email');
-  const passwordToggle = page.getByRole('button', { name: 'Use password instead' });
-  const needsPasswordToggle = await Promise.race([
-    usernameField.waitFor().then(() => false),
-    passwordToggle.waitFor().then(() => true),
-  ]);
-  if (needsPasswordToggle) await passwordToggle.click();
-  await usernameField.fill(identity.username);
-  await page.getByPlaceholder('Enter your password').fill(identity.password);
-  await page.getByRole('button', { name: 'Sign In', exact: true }).click();
-  await page.waitForURL((url) => url.pathname !== '/login', { timeout: 20_000 });
-}
 
 async function bearerIdentity(context, token) {
   const response = await context.request.get(`${baseUrl}/api/v1/agent/identity`, {
@@ -78,6 +64,7 @@ async function cleanup(connection, identities) {
   const adminIds = identities.map((identity) => identity.adminId).filter(Boolean);
   const sessionPattern = userIds.map(String).join('|');
   const queries = {
+    websessions: { userId: { $in: userIds } },
     apiclients: { userId: { $in: userIds } },
     passkeycredentials: { userId: { $in: userIds } },
     sessions: { session: { $regex: sessionPattern } },
@@ -125,7 +112,7 @@ async function main() {
     });
     page.on('pageerror', (error) => consoleErrors.push(error.message));
 
-    await login(page, admin);
+    await loginWithPassword(page, baseUrl, admin);
     steps.push('platform-admin-login');
     await grantDisposablePasskeyAssurance(connection, admin);
     steps.push('local-passkey-assurance-fixture');

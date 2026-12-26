@@ -33,6 +33,7 @@ test.describe('passkey authentication', () => {
     const email = `${username}@example.test`;
 
     await page.goto('/signup');
+    await page.getByRole('button', { name: /create account with a passkey/i }).click();
     await page.getByLabel('Username').fill(username);
     await page.getByLabel('Email').fill(email);
     await page.getByLabel(/I agree to the terms/i).check();
@@ -63,7 +64,7 @@ test.describe('passkey authentication', () => {
 
     await page.goto('/logout');
     await expect(page).toHaveURL(/\/login$/);
-    await page.getByRole('button', { name: /sign in with a passkey/i }).click();
+    await page.getByRole('button', { name: 'Use a passkey' }).click();
     await expect(page).toHaveURL(/\/$/);
 
     const me = await page.request.get('/api/auth/me');

@@ -6,6 +6,12 @@ import { request } from 'playwright';
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1']);
 
+export function assertDevelopmentPort(target, configuredPort) {
+  const isolated = LOCAL_HOSTS.has(target.hostname) && Number(target.port) >= 1024
+    && Number(target.port) === configuredPort;
+  assert.ok(target.port === '9443' || isolated, 'QA requires port 9443 or an explicitly configured loopback development port');
+}
+
 export function assertLocalPilotTargets(baseUrl, mongodbUri) {
   const webHost = new URL(baseUrl).hostname;
   assert.ok(LOCAL_HOSTS.has(webHost), `Pilot refuses non-local web host: ${webHost}`);

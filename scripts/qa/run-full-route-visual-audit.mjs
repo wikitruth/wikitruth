@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { loginWithPassword } from './browser-auth.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
@@ -59,6 +60,24 @@ async function createFixtures(connection) {
   const statusId = `qa-route-status-${token}`;
   const membershipId = new mongoose.Types.ObjectId();
   const now = new Date();
+
+  const fixture = {
+    username, email, password, userId, accountId, adminId, groupId, pageId, categoryId, statusId,
+    membershipId,
+    group: { _id: groupId, title: `QA Route Group ${token}`, friendlyUrl: `qa-route-group-${token}` },
+    topic: await sample(connection.collection('topics'), { private: { $ne: true } }),
+    argument: await sample(connection.collection('arguments'), { private: { $ne: true } }),
+    question: await sample(connection.collection('questions'), { private: { $ne: true } }),
+    answer: await sample(connection.collection('answers'), { private: { $ne: true } }),
+    issue: await sample(connection.collection('issues'), { private: { $ne: true } }),
+    opinion: await sample(connection.collection('opinions'), { private: { $ne: true } }),
+    artifact: await sample(connection.collection('artifacts'), { private: { $ne: true } }),
+    debate: await sample(connection.collection('structureddebatepilots')),
+    civicRecord: await sample(connection.collection('civicrecords'), { tenantId: 'fixtheph' }),
+    aboutPage: await sample(connection.collection('pages'), { title: 'About' }),
+    adminGroup: await sample(connection.collection('admingroups')),
+    tenant: await sample(connection.collection('civictenants'), { tenantId: 'fixtheph' }),
+  };
 
   await connection.collection('accounts').insertOne({
     _id: accountId,
@@ -140,22 +159,6 @@ async function createFixtures(connection) {
     editDate: now,
   });
 
-  const fixture = {
-    username, email, password, userId, accountId, adminId, groupId, pageId, categoryId, statusId,
-    membershipId,
-    group: { _id: groupId, title: `QA Route Group ${token}`, friendlyUrl: `qa-route-group-${token}` },
-    topic: await sample(connection.collection('topics'), { private: { $ne: true } }),
-    argument: await sample(connection.collection('arguments'), { private: { $ne: true } }),
-    question: await sample(connection.collection('questions'), { private: { $ne: true } }),
-    answer: await sample(connection.collection('answers'), { private: { $ne: true } }),
-    issue: await sample(connection.collection('issues'), { private: { $ne: true } }),
-    opinion: await sample(connection.collection('opinions'), { private: { $ne: true } }),
-    artifact: await sample(connection.collection('artifacts'), { private: { $ne: true } }),
-    civicRecord: await sample(connection.collection('civicrecords'), { tenantId: 'fixtheph' }),
-    aboutPage: await sample(connection.collection('pages'), { title: 'About' }),
-    adminGroup: await sample(connection.collection('admingroups')),
-    tenant: await sample(connection.collection('civictenants'), { tenantId: 'fixtheph' }),
-  };
   return fixture;
 }
 
@@ -163,6 +166,7 @@ async function cleanupFixtures(connection, fixture) {
   if (!fixture) return {};
   const sessionPattern = String(fixture.userId);
   const queries = {
+    websessions: { userId: fixture.userId },
     sessions: { session: { $regex: sessionPattern } },
     tenantmemberships: { _id: fixture.membershipId },
     groups: { _id: fixture.groupId },
@@ -201,6 +205,15 @@ function entityFor(pattern, fixture) {
 function resolvePattern(pattern, fixture) {
   if (pattern === '*') return `/qa-not-found-${stamp()}`;
   let route = pattern;
+  if (pattern === '/structured-debates/:id') return `/structured-debates/${fixture.debate._id}`;
+  if (pattern === '/structured-debates/new') return `/structured-debates/new?entryObjectName=argument&entryId=${fixture.argument._id}&proposition=Public+transit+improvements`;
+  if (pattern === '/timeline') return `/timeline?objectName=argument&objectType=2&id=${fixture.argument._id}`;
+  if (pattern === '/screening' || pattern === '/convert') return `${pattern}?argument=${fixture.argument._id}`;
+  if (pattern === '/answers/create') return `/answers/create?question=${fixture.question._id}`;
+  if (pattern === '/outline/link') return `/outline/link?parentId=${fixture.topic._id}`;
+  if (/^\/(arguments|questions|issues|opinions|comments|artifacts)\/create$/.test(pattern)) {
+    return `${pattern}?topic=${fixture.topic._id}`;
+  }
   if (route === '/admin/verdicts/:id') return `/admin/verdicts/${fixture.argument._id}?type=argument`;
   if (route.startsWith('/admin/users/')) return route.replace(':id', String(fixture.userId));
   if (route.startsWith('/admin/accounts/')) return route.replace(':id', String(fixture.accountId));
@@ -234,17 +247,17 @@ function expandedRoutes(patterns, fixture) {
     }
     routes.push({ pattern, variant: null, route: resolvePattern(pattern, fixture) });
   }
+  for (const kind of ['topic', 'argument']) {
+    const pattern = `/${kind}s/create`;
+    routes.push({ pattern, variant: 'edit', route: `${pattern}?id=${fixture[kind]._id}` });
+  }
   return routes;
 }
 
 async function login(browser, fixture, viewport) {
   const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport });
   const page = await context.newPage();
-  await page.goto(`${baseUrl}/login`, { waitUntil: 'domcontentloaded' });
-  await page.getByLabel('Username or Email').fill(fixture.username);
-  await page.getByLabel('Password').fill(fixture.password);
-  await page.getByRole('button', { name: 'Sign In', exact: true }).click();
-  await page.waitForURL((url) => url.pathname !== '/login', { timeout: 20_000 });
+  await loginWithPassword(page, baseUrl, fixture);
   await page.close();
   return context;
 }
@@ -261,6 +274,17 @@ async function inspectRoute(page, item, viewport, index, authenticated) {
   const pageErrors = [];
   const requestFailures = [];
   const httpErrors = [];
+  // Ignore long-lived realtime connections but wait for route data and lazy chunks.
+  const inFlight = new Set();
+  const onRequest = (request) => {
+    if (['fetch', 'xhr', 'script'].includes(request.resourceType()) && !request.url().includes('/api/realtime/events')) {
+      inFlight.add(request);
+    }
+  };
+  const onComplete = (request) => inFlight.delete(request);
+  page.on('request', onRequest);
+  page.on('requestfinished', onComplete);
+  page.on('requestfailed', onComplete);
   const onConsole = (message) => {
     if (message.type() !== 'error') return;
     const value = message.text();
@@ -300,8 +324,12 @@ async function inspectRoute(page, item, viewport, index, authenticated) {
   try {
     const response = await page.goto(`${baseUrl}${item.route}`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
     navigationStatus = response?.status() || null;
-    await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => undefined);
-    await page.waitForTimeout(400);
+    await page.locator('h1, h2, [role="heading"], .alert-danger').first().waitFor({ timeout: 5000, state: 'attached' });
+    const deadline = Date.now() + 5000;
+    do {
+      await page.waitForTimeout(180);
+    } while (inFlight.size && Date.now() < deadline);
+    if (inFlight.size) navigationError = 'Route requests still pending';
   } catch (error) {
     navigationError = error instanceof Error ? error.message : String(error);
   }
@@ -313,9 +341,16 @@ async function inspectRoute(page, item, viewport, index, authenticated) {
       .map((element) => element.textContent?.replace(/\s+/g, ' ').trim() || '')
       .find(Boolean) || '';
     const bodyText = document.body?.innerText || '';
+    const header = document.querySelector('.navbar-fixed-top');
+    const logo = header?.querySelector('.navbar-logo')?.getBoundingClientRect();
+    const explore = header?.querySelector('.wt-primary-navigation a')?.getBoundingClientRect();
+    const title = document.querySelector('h1')?.getBoundingClientRect();
     return {
       title: document.title,
       heading,
+      activeSection: document.querySelector('.wt-entry-tabs [aria-current="page"], .wt-admin-tabs [aria-selected="true"]')?.textContent?.trim(),
+      logoOverlap: Boolean(logo && explore && explore.width && logo.right > explore.left),
+      titleObscured: Boolean(header && title?.height && header.getBoundingClientRect().bottom > title.top + 1),
       bodyLength: bodyText.trim().length,
       overflow: Math.max(document.documentElement.scrollWidth, document.body?.scrollWidth || 0) - window.innerWidth,
       errorBoundary: /Something went wrong|a\[e\] is not a function/i.test(bodyText),
@@ -325,19 +360,32 @@ async function inspectRoute(page, item, viewport, index, authenticated) {
         .filter(Boolean),
     };
   });
+  page.off('request', onRequest);
+  page.off('requestfinished', onComplete);
+  page.off('requestfailed', onComplete);
   page.off('console', onConsole);
   page.off('pageerror', onPageError);
   page.off('requestfailed', onRequestFailed);
   page.off('response', onResponse);
   const expectedRejectedLink = ['/auth/continue', '/auth/handoff'].includes(item.pattern);
   const expectedErrorPage = ['/500', '/503'].includes(item.pattern) || item.pattern === '*';
-  const expectedErrorAlert = ['/auth/handoff', '/screening', '/convert', '/timeline'].includes(item.pattern)
+  const expectedErrorAlert = expectedRejectedLink
     || expectedErrorPage;
   const issues = [];
+  const unexpectedHttp = httpErrors.filter((error) => !(item.pattern === '*' && error === `404 GET ${baseUrl}${item.route}`));
+  if (unexpectedHttp.length) issues.push(`HTTP errors: ${unexpectedHttp.join(' | ')}`);
   if (navigationError) issues.push(`navigation: ${navigationError}`);
   if (!observation.heading && !expectedRejectedLink) issues.push('missing heading');
   if (observation.bodyLength < 20) issues.push(`sparse body (${observation.bodyLength} chars)`);
   if (observation.overflow > 1) issues.push(`horizontal overflow ${observation.overflow}px`);
+  if (observation.logoOverlap) issues.push('navigation overlaps the brand logo');
+  if (observation.titleObscured) issues.push('fixed navigation obscures the page title');
+  const expectedSection = item.pattern.endsWith('/discussion') ? 'Comments'
+    : item.pattern.endsWith('/:id/answers') ? 'Answers'
+      : item.pattern === '/admin/db-backup' ? 'Backups' : '';
+  if (expectedSection && !observation.activeSection?.startsWith(expectedSection)) {
+    issues.push(`expected ${expectedSection}, got ${observation.activeSection || 'no active section'}`);
+  }
   if (observation.errorBoundary && !expectedErrorPage) issues.push('unexpected error boundary');
   if (observation.errorAlerts.length && !expectedErrorAlert) issues.push(`danger alerts: ${observation.errorAlerts.join(' | ')}`);
   if (pageErrors.length && !expectedErrorPage) issues.push(`page errors: ${pageErrors.join(' | ')}`);
@@ -362,7 +410,9 @@ async function inspectRoute(page, item, viewport, index, authenticated) {
 }
 
 async function inspectTenantShell(browser) {
-  const tenantBaseUrl = 'https://fixthephilippines.org:9443';
+  const tenant = new URL(baseUrl);
+  tenant.hostname = 'fixthephilippines.org';
+  const tenantBaseUrl = tenant.origin;
   const results = [];
   for (const viewport of viewports) {
     const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport });
@@ -394,7 +444,7 @@ async function main() {
   await fs.mkdir(outDir, { recursive: true });
   const source = await fs.readFile('client/src/routes/routeConfig.tsx', 'utf8');
   const patterns = readRoutePatterns(source);
-  assert.equal(patterns.length, 140, 'Route count changed; update and review the full-route acceptance audit');
+  assert.equal(patterns.length, 154, 'Route count changed; update and review the full-route acceptance audit');
   const connection = await mongoose.createConnection(config.mongodb.uri, { serverSelectionTimeoutMS: 10_000 }).asPromise();
   let fixture = null;
   let browser = null;
@@ -410,7 +460,7 @@ async function main() {
       headless,
       args: ['--host-resolver-rules=MAP fixthephilippines.org 127.0.0.1'],
     });
-    for (const viewport of viewports) {
+    await Promise.all(viewports.map(async (viewport) => {
       const authContext = await login(browser, fixture, viewport);
       const publicContext = await browser.newContext({ ignoreHTTPSErrors: true, viewport });
       const authPage = await authContext.newPage();
@@ -422,7 +472,7 @@ async function main() {
       }
       await authContext.close();
       await publicContext.close();
-    }
+    }));
     results.push(...await inspectTenantShell(browser));
   } catch (error) {
     runError = error;
