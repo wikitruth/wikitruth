@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useLocation, useSearchParams } from 'react-router';
 
 import Alert from '../../../components/common/Alert';
 import Button from '../../../components/common/Button';
@@ -32,10 +33,15 @@ const componentOrder = [
 ] as const;
 
 const DBBackupPage: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'health' | 'telemetry' | 'backups'>(() => (
-    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab') === 'alerts'
-      ? 'telemetry' : 'health'
-  ));
+  const { pathname } = useLocation();
+  const [params, setParams] = useSearchParams();
+  const tab = params.get('tab') || (pathname.endsWith('/db-backup') ? 'backups' : 'health');
+  const activeTab = tab === 'alerts' || tab === 'telemetry' ? 'telemetry' : tab === 'backups' ? 'backups' : 'health';
+  const setActiveTab = (next: 'health' | 'telemetry' | 'backups') => {
+    const query = new URLSearchParams(params);
+    query.set('tab', next === 'telemetry' ? 'alerts' : next);
+    setParams(query);
+  };
   const [health, setHealth] = useState<AdminSystemHealth | null>(null);
   const [snapshots, setSnapshots] = useState<BackupSnapshot[]>([]);
   const [hasGitBackup, setHasGitBackup] = useState(false);

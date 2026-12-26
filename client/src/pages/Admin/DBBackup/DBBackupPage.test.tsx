@@ -57,6 +57,11 @@ beforeEach(() => {
   });
 });
 
+it('opens the requested operation from a direct link', async () => {
+  render(<DBBackupPage />, { route: '/admin/db-backup' });
+  expect(await screen.findByRole('tab', { name: 'Backups' })).toHaveAttribute('aria-selected', 'true');
+});
+
 it('shows bounded health history, active alerts, sanitized events, and configurable rules', async () => {
   const user = userEvent.setup();
   render(<DBBackupPage />);

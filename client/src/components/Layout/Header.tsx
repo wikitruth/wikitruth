@@ -341,10 +341,10 @@ const Header: React.FC<HeaderProps> = ({
             {user ? (
               <>
                 <li>
-                  <Link to={applicationPath('/notifications')} title="Notifications" aria-label="Notifications">
+                  <Link className="wt-notifications-link" to={applicationPath('/notifications')} title="Notifications" aria-label="Notifications">
                     <i className="fa fa-bell-o"></i>
                     {unreadNotifications > 0 ? (
-                      <span className="badge" style={{ marginLeft: 6, background: '#d9534f' }}>
+                      <span className="badge">
                         {unreadNotifications > 99 ? '99+' : unreadNotifications}
                       </span>
                     ) : null}
@@ -367,7 +367,7 @@ const Header: React.FC<HeaderProps> = ({
                   >
                     <span className="hidden-xxs-x">
                       <i className="fa fa-user-circle"></i>{' '}
-                      <span className="hidden-xxs">{user.username} </span>
+                      <span className="hidden-xxs wt-header-username">{user.username} </span>
                       <span className="caret"></span>
                     </span>
                   </button>
