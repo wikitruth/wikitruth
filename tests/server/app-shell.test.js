@@ -51,6 +51,14 @@ describe('React shell routes', function () {
     expect(res.text).toContain('Wikitruth, the truth in totality of human knowledge');
   });
 
+  it.each(['/auth/continue', '/auth/handoff', '/structured-debates/new', '/structured-debates/123'])(
+    'serves direct navigation and reloads at %s',
+    async function (url) {
+      const res = await request(createRootApp()).get(url).expect(200);
+      expect(res.text).toContain('<!DOCTYPE html>');
+    },
+  );
+
   it('renders tenant document identity before the React bundle starts', async function () {
     const app = createRootApp({
       id: 'fixtheph',
