@@ -90,7 +90,12 @@ it('shows measured health and requires a verified restore preview plus exact con
   expect(screen.getByText(/checksum verified/i)).toBeInTheDocument();
   const restoreButton = screen.getByRole('button', { name: /restore snapshot/i });
   expect(restoreButton).toBeDisabled();
-  await user.type(screen.getByLabelText(/type restore/i), `RESTORE ${snapshot.id}`);
+  const confirmation = screen.getByLabelText(/type restore/i);
+  await user.click(confirmation);
+  await user.paste('RESTORE another-snapshot');
+  expect(restoreButton).toBeDisabled();
+  await user.clear(confirmation);
+  await user.paste(`RESTORE ${snapshot.id}`);
   expect(restoreButton).toBeEnabled();
   await user.click(restoreButton);
   await waitFor(() => expect(mockedAdminApi.runDbRestore).toHaveBeenCalledWith({ snapshotId: snapshot.id, previewToken: 'signed-restore-preview', confirmText: `RESTORE ${snapshot.id}` }));
