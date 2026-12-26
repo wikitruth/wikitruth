@@ -2,7 +2,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 
-import { createDatabaseBackup, type BackupDatabaseConnection, type BackupSummary, type BackupUser } from './databaseBackupService';
+import { createDatabaseBackup, safePathSegment, type BackupDatabaseConnection, type BackupSummary, type BackupUser } from './databaseBackupService';
 
 export interface SnapshotCollectionManifest {
   key: string;
@@ -91,7 +91,7 @@ function sha256(value: Buffer | string): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
-function jsonFiles(directory: string): string[] {
+function jsonFiles(directory: string, skipRootManifest = false): string[] {
   if (!fs.existsSync(directory)) return [];
   const output: string[] = [];
   const visit = (current: string) => {
@@ -100,7 +100,8 @@ function jsonFiles(directory: string): string[] {
       .forEach((entry) => {
         const target = path.join(current, entry.name);
         if (entry.isDirectory()) visit(target);
-        else if (entry.isFile() && entry.name.endsWith('.json') && entry.name !== 'manifest.json') output.push(target);
+        else if (entry.isFile() && entry.name.endsWith('.json') &&
+          !(skipRootManifest && current === directory && entry.name === 'manifest.json')) output.push(target);
       });
   };
   visit(directory);
@@ -108,7 +109,7 @@ function jsonFiles(directory: string): string[] {
 }
 
 function collectionDirectories(snapshotRoot: string): string[] {
-  const files = jsonFiles(snapshotRoot);
+  const files = jsonFiles(snapshotRoot, true);
   return Array.from(new Set(files.map((file) => path.dirname(file)))).sort();
 }
 
@@ -224,18 +225,45 @@ export async function createBackupSnapshot(options: {
   }
 }
 
+function expectedDirectories(manifest: BackupSnapshotManifest): Map<string, number> {
+  const database = safePathSegment(manifest.databaseName);
+  const directories = new Map<string, number>();
+  const partitioned = new Set(manifest.privateCollections);
+  for (const name of new Set([...manifest.publicCollections, ...partitioned])) {
+    directories.set(`public/${database}/${safePathSegment(name)}`, manifest.summary.public[name] ?? -1);
+  }
+  const users = new Set(Object.keys(manifest.summary.private).map((key) => key.slice(0, key.lastIndexOf(':'))));
+  for (const user of users) {
+    for (const name of partitioned) {
+      const key = `private/users/${safePathSegment(user)}/${database}/${safePathSegment(name)}`;
+      directories.set(key, manifest.summary.private[`${user}:${name}`] ?? -1);
+    }
+  }
+  return directories;
+}
+
 export function verifyBackupSnapshot(backupRoot: string, id: string): SnapshotVerification {
   const manifest = loadSnapshotManifest(backupRoot, id);
-  const inspection = inspectSnapshot(snapshotDirectory(backupRoot, id));
+  const root = snapshotDirectory(backupRoot, id);
+  const inspection = inspectSnapshot(root);
+  const directories = expectedDirectories(manifest);
   const actual = new Map(inspection.collections.map((entry) => [entry.key, entry]));
   const expected = new Map(manifest.collections.map((entry) => [entry.key, entry]));
   const missingCollections = manifest.collections.filter((entry) => !actual.has(entry.key)).map((entry) => entry.key);
   const changedCollections = inspection.collections.filter((entry) => {
     const previous = expected.get(entry.key);
-    return !previous || previous.documents !== entry.documents || previous.bytes !== entry.bytes || previous.checksum !== entry.checksum;
+    return directories.get(entry.key) !== entry.documents || !previous || previous.documents !== entry.documents || previous.bytes !== entry.bytes || previous.checksum !== entry.checksum;
   }).map((entry) => entry.key);
+  // A verified empty directory means "clear this scope"; a missing one must never mean that.
+  for (const [key, count] of directories) {
+    if (!actual.has(key) && (count !== 0 || !fs.statSync(path.join(root, key), { throwIfNoEntry: false })?.isDirectory())) {
+      if (!missingCollections.includes(key)) missingCollections.push(key);
+    }
+  }
   return {
-    valid: inspection.checksum === manifest.checksum && !missingCollections.length && !changedCollections.length,
+    valid: inspection.checksum === manifest.checksum && inspection.documents === manifest.totalDocuments &&
+      inspection.bytes === manifest.totalBytes && expected.size === manifest.collections.length &&
+      !missingCollections.length && !changedCollections.length,
     snapshotId: id, checkedAt: new Date().toISOString(), expectedChecksum: manifest.checksum,
     actualChecksum: inspection.checksum, missingCollections, changedCollections,
   };
@@ -256,7 +284,7 @@ export async function compareSnapshotToCurrent(
   manifest: BackupSnapshotManifest,
 ): Promise<SnapshotCountComparison[]> {
   const rows: SnapshotCountComparison[] = [];
-  for (const collection of manifest.publicCollections) {
+  for (const collection of new Set([...manifest.publicCollections, ...manifest.privateCollections])) {
     const snapshot = Number(manifest.summary.public[collection] || 0);
     const query = manifest.privateCollections.includes(collection) ? { private: false } : {};
     const current = await countCollection(connection, collection, query);
@@ -280,7 +308,7 @@ function clientOf(connection: BackupDatabaseConnection): NativeClient | null {
 function documentsByCollection(backupRoot: string, id: string): Map<string, Record<string, unknown>[]> {
   const root = snapshotDirectory(backupRoot, id);
   const output = new Map<string, Record<string, unknown>[]>();
-  jsonFiles(root).forEach((file) => {
+  jsonFiles(root, true).forEach((file) => {
     const parts = path.relative(root, file).split(path.sep);
     const collection = parts[0] === 'public' ? parts[2] : parts[4];
     if (!collection) return;

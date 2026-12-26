@@ -32,10 +32,10 @@ function ensureDirectory(directory: string): void {
   fs.mkdirSync(directory, { recursive: true });
 }
 
-function safePathSegment(value: unknown): string {
+export function safePathSegment(value: unknown): string {
   const normalized = String(value || '').trim();
-  if (!normalized) {
-    throw new Error('Backup path segment cannot be empty');
+  if (!normalized || normalized === '.' || normalized === '..') {
+    throw new Error('Invalid backup path segment');
   }
   return encodeURIComponent(normalized);
 }
@@ -84,7 +84,14 @@ async function backupCollection(options: {
   try {
     documents.forEach((document, index) => {
       const outputPath = path.join(stagedDirectory, documentFileName(document, index));
-      fs.writeFileSync(outputPath, `${JSON.stringify(document, null, 2)}\n`, {
+      const saved = { ...document };
+      if (collectionName === 'users') {
+        delete saved.mobileTokens;
+        delete saved.resetPasswordToken;
+        delete saved.resetPasswordExpires;
+      }
+      fs.writeFileSync(outputPath, `${JSON.stringify(saved, null, 2)}\n`, {
+        flag: 'wx',
         encoding: 'utf8',
         mode: 0o600,
       });

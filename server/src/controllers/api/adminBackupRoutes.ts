@@ -19,6 +19,7 @@ import {
   type BackupDatabaseConnection,
 } from '../../services/databaseBackupService';
 import {
+  type BackupSnapshotManifest,
   compareSnapshotToCurrent,
   createBackupSnapshot,
   listBackupSnapshots,
@@ -29,6 +30,7 @@ import {
   verifyBackupSnapshot,
   verifyRestorePreview,
 } from '../../services/backupSnapshotService';
+import { compatibleSnapshot, restoreCollections, type RestoreSummary } from '../../services/databaseRestoreService';
 import fs from 'fs';
 import path from 'path';
 
@@ -62,10 +64,7 @@ const databaseConnection = (appModForDb as unknown as {
 }).db;
 const db = databaseConnection.models;
 
-export interface RestoreSummary {
-  public: Record<string, { restored: number; skipped: boolean }>;
-  private: Record<string, { restored: number; skipped: boolean }>;
-}
+export type { RestoreSummary } from '../../services/databaseRestoreService';
 
 export interface BackupAvailability {
   ready: boolean;
@@ -99,49 +98,6 @@ function toRestoreBoolean(value: unknown, fallback: boolean): boolean {
   return fallback;
 }
 
-async function restoreCollectionFromDirectory(options: {
-  collectionName: string;
-  collectionDir: string;
-  overwriteQuery?: Record<string, unknown>;
-  modelMapping: Record<string, string>;
-}): Promise<{ restored: number; skipped: boolean }> {
-  const { collectionName, collectionDir, overwriteQuery, modelMapping } = options;
-  if (!fs.existsSync(collectionDir)) {
-    return { restored: 0, skipped: true };
-  }
-
-  const modelName = modelMapping[collectionName];
-  const model = modelName ? db[modelName] : undefined;
-  if (!model || typeof model.deleteMany !== 'function' || typeof model.create !== 'function') {
-    return { restored: 0, skipped: true };
-  }
-
-  const files = fs
-    .readdirSync(collectionDir)
-    .filter((name: string) => name.endsWith('.json'))
-    .sort((a: string, b: string) => a.localeCompare(b));
-
-  // Parse the complete collection before deleting existing documents.
-  const documents = files.map((jsonFile: string) => {
-    const file = path.join(collectionDir, jsonFile);
-    return JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
-  });
-
-  if (overwriteQuery) {
-    await model.deleteMany(overwriteQuery);
-  } else {
-    await model.deleteMany({});
-  }
-
-  let restored = 0;
-  for (const doc of documents) {
-    await model.create(doc);
-    restored += 1;
-  }
-
-  return { restored, skipped: false };
-}
-
 function collectionHasJsonFiles(collectionDir: string): boolean {
   try {
     if (!fs.existsSync(collectionDir)) {
@@ -167,64 +123,26 @@ export function getBootstrapBackupAvailability(): BackupAvailability {
   };
 }
 
+function compatible(manifest: BackupSnapshotManifest): boolean {
+  return compatibleSnapshot(manifest, String(config.mongodb?.dbname || '').trim(), config.mongodb?.collections);
+}
+
 export async function restoreDatabaseBackup(options: {
   restorePublicData: boolean;
   restorePrivateData: boolean;
   publicRoot?: string;
   privateUsersRoot?: string;
+  manifest?: BackupSnapshotManifest;
 }): Promise<RestoreSummary> {
-  const { restorePublicData, restorePrivateData } = options;
-  const backupDir = options.publicRoot || flowUtils.getBackupDir();
-  const privateBackupDir = options.privateUsersRoot || path.join(flowUtils.getBackupDir(true), 'users');
-  const collections = config.mongodb?.collections || {};
-  const dbName = String(config.mongodb?.dbname || '').trim();
-  const modelMapping = (collections.modelMapping || {}) as Record<string, string>;
-  const summary: RestoreSummary = {
-    public: {},
-    private: {},
-  };
-
-  if (restorePublicData) {
-    const publicRoot = path.join(backupDir, dbName);
-    const publicCollections = Array.from(
-      new Set([...(collections.backupList || []), ...(collections.privateBackupList || [])])
-    ) as string[];
-
-    for (const collectionName of publicCollections) {
-      const collectionDir = path.join(publicRoot, collectionName);
-      summary.public[collectionName] = await restoreCollectionFromDirectory({
-        collectionName,
-        collectionDir,
-        modelMapping,
-      });
-    }
-  }
-
-  if (restorePrivateData) {
-    const users = await db.User.find({}).sort({ username: 1 }).select('_id username').lean();
-    for (const user of users) {
-      const usernameKey = String(user.username || '').trim();
-      if (!usernameKey) {
-        continue;
-      }
-      const userRoot = path.join(privateBackupDir, usernameKey, dbName);
-      for (const collectionName of (collections.privateBackupList || []) as string[]) {
-        const collectionDir = path.join(userRoot, collectionName);
-        const key = `${usernameKey}:${collectionName}`;
-        summary.private[key] = await restoreCollectionFromDirectory({
-          collectionName,
-          collectionDir,
-          modelMapping,
-          overwriteQuery: {
-            private: true,
-            createUserId: user._id,
-          },
-        });
-      }
-    }
-  }
-
-  return summary;
+  return restoreCollections({
+    ...options,
+    publicRoot: options.publicRoot || flowUtils.getBackupDir(),
+    privateUsersRoot: options.privateUsersRoot || path.join(flowUtils.getBackupDir(true), 'users'),
+    collections: config.mongodb?.collections,
+    databaseName: String(config.mongodb?.dbname || '').trim(),
+    models: db,
+    currentUsers: () => db.User.find({}).sort({ username: 1 }).select('_id username').lean(),
+  });
 }
 
 export function registerAdminBackupRoutes(router: Router, ensureAdmin: EnsureAdmin): void {
@@ -278,6 +196,10 @@ export function registerAdminBackupRoutes(router: Router, ensureAdmin: EnsureAdm
       const snapshotId = String(req.params.id || '');
       const backupRoot = flowUtils.getBackupDir();
       const manifest = loadSnapshotManifest(backupRoot, snapshotId);
+      if (!compatible(manifest)) {
+        res.status(409).json({ success: false, message: 'Snapshot database or collection scopes differ. Use a compatible snapshot or an isolated migration.' });
+        return;
+      }
       const verification = verifyBackupSnapshot(backupRoot, snapshotId);
       if (!verification.valid) {
         res.status(409).json({ success: false, message: 'Snapshot integrity verification failed.', verification });
@@ -402,6 +324,10 @@ export function registerAdminBackupRoutes(router: Router, ensureAdmin: EnsureAdm
       }
 
       const manifest = loadSnapshotManifest(backupDir, snapshotId);
+      if (!compatible(manifest)) {
+        res.status(409).json({ success: false, message: 'Snapshot database or collection scopes differ. Use a compatible snapshot or an isolated migration.' });
+        return;
+      }
       const verification = verifyBackupSnapshot(backupDir, snapshotId);
       if (!verification.valid || preview.checksum !== manifest.checksum) {
         res.status(409).json({ success: false, message: 'Snapshot integrity changed after preview. Restore cancelled.', verification });
@@ -424,10 +350,13 @@ export function registerAdminBackupRoutes(router: Router, ensureAdmin: EnsureAdm
       const summary = await restoreDatabaseBackup({
         restorePublicData,
         restorePrivateData,
+        manifest,
         publicRoot: roots.publicRoot,
         privateUsersRoot: roots.privateUsersRoot,
       });
-      const postRestoreComparison = await compareSnapshotToCurrent(databaseConnection, manifest);
+      const postRestoreComparison = (await compareSnapshotToCurrent(databaseConnection, manifest))
+        .filter((row) => row.scope === 'public' ? restorePublicData : restorePrivateData);
+      const verified = postRestoreComparison.every((row) => row.change === 0);
 
       await logEntryEvent({
         scope: 'privileged',
@@ -437,7 +366,7 @@ export function registerAdminBackupRoutes(router: Router, ensureAdmin: EnsureAdm
         objectId: String(req.user?._id || req.user?.id || req.user?.username || 'admin'),
         actorUserId: userId,
         actorUsername: username,
-        message: 'Executed backup restore',
+        message: verified ? 'Executed backup restore' : 'Restore count verification failed',
         payload: {
           restorePublicData,
           restorePrivateData,
@@ -448,9 +377,9 @@ export function registerAdminBackupRoutes(router: Router, ensureAdmin: EnsureAdm
         },
       });
 
-      res.json({
-        success: true,
-        message: 'Restore completed',
+      res.status(verified ? 200 : 409).json({
+        success: verified,
+        message: verified ? 'Restore completed' : `Restore counts differ. Inspect rollback snapshot ${preRestoreSnapshot.id} before retrying.`,
         restore: {
           restorePublicData,
           restorePrivateData,

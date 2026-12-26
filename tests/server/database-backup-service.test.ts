@@ -29,7 +29,7 @@ describe('database backup service', () => {
 
   it('writes public and user-private documents in the legacy-compatible directory format', async () => {
     const collections = {
-      users: collection([{ _id: 'user-1', username: 'alice' }]),
+      users: collection([{ _id: 'user-1', username: 'alice', mobileTokens: [{}], resetPasswordToken: 'example' }]),
       topics: collection([
         { _id: 'public-topic', title: 'Public', private: false },
         { _id: 'private-topic', title: 'Private', private: true, createUserId: 'user-1' },
@@ -49,6 +49,8 @@ describe('database backup service', () => {
       users: [{ _id: 'user-1', username: 'alice' }],
     });
 
+    expect(JSON.parse(fs.readFileSync(path.join(root, 'public', 'wikitruth', 'users', 'user-1.json'), 'utf8')))
+      .toEqual({ _id: 'user-1', username: 'alice' });
     expect(summary).toEqual({
       public: { users: 1, topics: 1 },
       private: { 'alice:topics': 1 },

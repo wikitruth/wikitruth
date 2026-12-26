@@ -86,10 +86,27 @@ describe('backup snapshot service', () => {
     expect(verifyBackupSnapshot(root, snapshot.id).valid).toBe(true);
     await expect(compareSnapshotToCurrent(connection, snapshot)).resolves.toEqual(expect.arrayContaining([
       expect.objectContaining({ collection: 'users', current: 1, snapshot: 1, change: 0 }),
+      expect.objectContaining({ collection: 'topics', current: 1, snapshot: 1, change: 0, scope: 'public' }),
       expect.objectContaining({ collection: 'topics', current: 1, snapshot: 1, change: 0, scope: 'private' }),
     ]));
     await expect(testSnapshotRestore({ connection, backupRoot: root, snapshotId: snapshot.id }))
       .resolves.toMatchObject({ supported: true, valid: true, collections: { users: 1, topics: 2 } });
+  });
+
+  it('counts a document named manifest and distinguishes missing from intentionally empty folders', async () => {
+    const connection = {
+      collection: (name: string) => sourceCollection(name === 'users' ? [{ _id: 'manifest' }] : []),
+    };
+    const snapshot = await createBackupSnapshot({
+      connection, backupRoot: root, databaseName: 'wikitruth', publicCollections: ['users'],
+      privateCollections: ['topics'], users: [], createdByUserId: 'admin-1',
+    });
+    expect(snapshot.totalDocuments).toBe(1);
+    expect(verifyBackupSnapshot(root, snapshot.id).valid).toBe(true);
+    fs.rmdirSync(path.join(root, 'snapshots', snapshot.id, 'public', 'wikitruth', 'topics'));
+    expect(verifyBackupSnapshot(root, snapshot.id)).toMatchObject({
+      valid: false, missingCollections: ['public/wikitruth/topics'],
+    });
   });
 
   it('fails closed when a snapshot document changes after the manifest is written', async () => {

@@ -132,7 +132,10 @@ describe('admin db backup restore route', () => {
     getBackupDir.mockImplementation((isPrivate?: boolean) => (isPrivate ? '/tmp/backup-private' : '/tmp/backup'));
     fs.existsSync.mockReturnValue(true);
     fs.readdirSync.mockReturnValue(['topic-1.json']);
-    fs.readFileSync.mockReturnValue(JSON.stringify({ _id: 'topic-1', title: 'Restored Topic' }));
+    fs.readFileSync.mockImplementation((file: string) => JSON.stringify({
+      _id: file.includes('/private/') ? 'private-topic' : 'topic-1',
+      title: 'Restored Topic', private: file.includes('/private/'), createUserId: 'user-1',
+    }));
     findUsers.mockReturnValue(createUserQueryChain([{ _id: 'user-1', username: 'alice' }]));
     deleteManyTopic.mockResolvedValue({ acknowledged: true });
     createTopic.mockResolvedValue({ _id: 'topic-1' });
@@ -141,7 +144,7 @@ describe('admin db backup restore route', () => {
     const manifest = {
       format: 'wikitruth.backup-snapshot', version: 1, id: '2026-08-04T00-00-00-000Z-12345678',
       createdAt: '2026-08-04T00:00:00.000Z', createdByUserId: 'admin-1', kind: 'manual',
-      complete: true, totalDocuments: 2, totalBytes: 200, checksum: 'checksum', collections: [],
+      complete: true, databaseName: 'wikitruth', totalDocuments: 2, totalBytes: 200, checksum: 'checksum', collections: [],
       summary: { public: { topics: 1 }, private: { 'alice:topics': 1 } },
       publicCollections: ['topics'], privateCollections: ['topics'],
       offsite: { configured: false, verifiedAt: null, reference: '' },
@@ -220,12 +223,44 @@ describe('admin db backup restore route', () => {
     expect(response.body.restore.restorePrivateData).toBe(true);
     expect(response.body.restore.preRestoreSnapshotId).toBe('2026-08-04T00-00-00-000Z-12345678');
 
-    expect(deleteManyTopic).toHaveBeenCalledWith({});
+    expect(deleteManyTopic).toHaveBeenCalledWith({ private: false });
     expect(deleteManyTopic).toHaveBeenCalledWith({
       private: true,
       createUserId: 'user-1',
     });
     expect(createTopic).toHaveBeenCalledTimes(2);
+    expect(logEntryEvent).toHaveBeenCalledTimes(1);
+  });
+
+  it('only replaces public rows on a public-only restore', async () => {
+    await restoreDatabaseBackup({ restorePublicData: true, restorePrivateData: false });
+    expect(deleteManyTopic.mock.calls).toEqual([[{ private: false }]]);
+    expect(createTopic).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects another owner before any earlier public collection is deleted', async () => {
+    fs.readFileSync.mockReturnValueOnce('{"_id":"topic-1","private":false}')
+      .mockReturnValueOnce('{"_id":"topic-2","private":true,"createUserId":"someone-else"}');
+    await expect(restoreDatabaseBackup({ restorePublicData: true, restorePrivateData: true }))
+      .rejects.toThrow(/outside the selected restore scope/);
+    expect(deleteManyTopic).not.toHaveBeenCalled();
+  });
+
+  it('rejects older snapshots with incompatible collection scopes before preview', async () => {
+    loadSnapshotManifest.mockReturnValue({ databaseName: 'wikitruth', publicCollections: [], privateCollections: ['topics'] });
+    await request(createApp()).post('/api/admin/db-backup/snapshots/2026-08-04T00-00-00-000Z-12345678/preview')
+      .send({ restorePublicData: true }).expect(409);
+    expect(signRestorePreview).not.toHaveBeenCalled();
+  });
+
+  it('reports failed post-restore verification with the rollback reference', async () => {
+    compareSnapshotToCurrent.mockResolvedValue([{ scope: 'public', collection: 'topics', change: -1 }]);
+    const snapshotId = '2026-08-04T00-00-00-000Z-12345678';
+    const result = await request(createApp()).post('/api/admin/db-backup')
+      .send({ action: 'restore', snapshotId, confirmText: `RESTORE ${snapshotId}`, previewToken: 'preview-token' })
+      .expect(409);
+    expect(result.body.success).toBe(false);
+    expect(result.body.restore.preRestoreSnapshotId).toBe(snapshotId);
     expect(logEntryEvent).toHaveBeenCalledTimes(1);
   });
 
