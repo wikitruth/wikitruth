@@ -1,4 +1,5 @@
 'use strict';
+import { entryListScope } from './entryListScope';
 import type { FlowUtilsModule, ConstantsModule, UtilsModule } from '../../types/legacyModules';
 
 import type { Router } from 'express';
@@ -29,15 +30,12 @@ function attachArtifacts(router: Router) {
       flowUtils.setScreeningModel(req, model);
       
       const query: Record<string, unknown> = {
-        ownerType: constants.OBJECT_TYPES.topic,
+        ...entryListScope('artifact', req.query),
         private: false,
         'screening.status': (model.screening as { status?: unknown } | undefined)?.status,
       };
       applyViewModeFilter(req, query, (model.screening as { status?: unknown } | undefined)?.status);
       
-      if (req.query.topic) {
-        query.ownerId = req.query.topic;
-      }
       
       const results = await artifactsService.getArtifactsList(query, { limit: 50 });
       model.artifacts = results;
@@ -201,8 +199,10 @@ async function POST_artifact_create(req: WikitruthRequest, res: WikitruthRespons
   const parentId = req.body?.parentId || null;
   const groupId = req.body?.groupId || null;
   const topicOwnerId = req.body?.topicId || req.body?.ownerId || req.query?.topic || null;
-  const ownerId = topicOwnerId || groupId || null;
-  const ownerType = topicOwnerId ? constants.OBJECT_TYPES.topic : groupId ? constants.OBJECT_TYPES.group : constants.OBJECT_TYPES.topic;
+  const parent = parentId ? await db.Artifact.findOne({ _id: parentId, private: false }).lean() : null;
+  if (parentId && !parent) return res.status(400).json({ error: 'Parent artifact not found.' });
+  const ownerId = parent?.ownerId || topicOwnerId || groupId || null;
+  const ownerType = parent?.ownerType || (topicOwnerId ? constants.OBJECT_TYPES.topic : groupId ? constants.OBJECT_TYPES.group : constants.OBJECT_TYPES.topic);
   const isPrivate = parseBoolean(req.body?.private);
 
   if (!title || title.length < 3) {

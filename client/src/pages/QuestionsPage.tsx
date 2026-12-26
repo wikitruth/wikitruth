@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { useParams, Link } from 'react-router';
+import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router';
+import { listContext, scopedCreatePath } from '../utils/entryListScope';
 import apiService from '../services/api';
 import LoadingSpinner from '../components/LoadingSpinner';
 import QuestionEntryRow from '../components/EntryRow/QuestionEntryRow';
@@ -19,9 +20,8 @@ import { ContentVisibilityScope } from '../context/ContentVisibilityContext';
 import { usePageContentVisibility } from '../hooks/usePageContentVisibility';
 
 const QuestionsPage: React.FC = () => {
-  const { id } = useParams();
   const { searchParams, override: viewMode, effectiveView, defaultLabel, setOverride } = usePageContentVisibility();
-  const topicId = searchParams.get('topic') || id;
+  const { parent, id: parentId } = listContext(searchParams);
   
   const [questions, setQuestions] = useState<LegacyEntity[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,20 +32,22 @@ const QuestionsPage: React.FC = () => {
   const { addToast } = useNotification();
   const { user, activeRole } = useAuth();
 
-  const fetchQuestions = useCallback(async () => {
-    try {
-      const result = await apiService.getQuestions(topicId, effectiveView);
-      setQuestions(result.questions || []);
-      setLoading(false);
-    } catch {
-      addToast('danger', 'Failed to load questions');
-      setLoading(false);
-    }
-  }, [addToast, effectiveView, topicId]);
-
   useEffect(() => {
-    void fetchQuestions();
-  }, [fetchQuestions]);
+    let current = true;
+    setLoading(true);
+    setCurrentPage(1);
+    void apiService.getQuestions(parentId, effectiveView, parent)
+      .then(result => {
+        if (current) setQuestions(result.questions || []);
+      })
+      .catch(() => {
+        if (!current) return;
+        setQuestions([]);
+        addToast('danger', 'Failed to load questions');
+      })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [effectiveView, parentId, parent, addToast]);
 
   // Filter and sort questions
   const filteredAndSortedQuestions = React.useMemo(() => {
@@ -110,7 +112,7 @@ const QuestionsPage: React.FC = () => {
         iconColor="text-success-x"
         actions={
           user && activeRole !== 'reader' ? (
-            <Link to="/questions/create" className="btn btn-success">
+            <Link to={scopedCreatePath('/questions/create', parent, parentId)} className="btn btn-success">
               <i className="fa fa-plus"></i> Ask Question
             </Link>
           ) : undefined

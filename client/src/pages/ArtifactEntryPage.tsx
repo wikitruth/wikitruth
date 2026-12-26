@@ -5,7 +5,7 @@ import Alert from '../components/common/Alert';
 import Breadcrumb from '../components/common/Breadcrumb';
 import GeoPatternBackground from '../components/common/GeoPatternBackground';
 import PageHeader from '../components/common/PageHeader';
-import PageTabs from '../components/common/PageTabs';
+import EntrySections from '../components/Entry/EntrySections';
 import EntryList from '../components/common/EntryList';
 import ArgumentEntryRow from '../components/EntryRow/ArgumentEntryRow';
 import QuestionEntryRow from '../components/EntryRow/QuestionEntryRow';
@@ -192,13 +192,6 @@ const ArtifactEntryPage: React.FC = () => {
       url: `/issues?artifact=${encodeURIComponent(String(artifact._id || ''))}`,
       count: Number(artifact.childrenCount?.issues?.accepted || 0),
     },
-    {
-      id: 'comments',
-      title: 'Comments',
-      icon: 'comments-o',
-      url: `/opinions?artifact=${encodeURIComponent(String(artifact._id || ''))}`,
-      count: Number(artifact.childrenCount?.opinions?.accepted || 0),
-    },
   ].filter((tab) => tab.id === 'details' || Number(tab.count || 0) > 0);
   const sectionTopic = (artifact.parentTopic || data.topic || null) as LegacyEntity | null;
   const grandParentTopic = (
@@ -231,145 +224,145 @@ const ArtifactEntryPage: React.FC = () => {
         hasValue={Boolean(data?.hasValue)}
         moreActions={<EntryActionsMenu entry={artifact} editPath={`/artifacts/edit/${encodeURIComponent(artifact._id)}`} />}
       />
-      <PageTabs tabs={detailsTab} activeTab="details" />
-
-      <div className="text-body" style={{ marginTop: '20px' }}>
-        <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(artifact.content || artifact.description || '') }} />
-      </div>
-      {hasMedia ? (
-        <div className="text-body" style={{ marginTop: '10px' }}>
-          {thumbnailPath ? (
-            <div className="artifact-img">
-              <a href={filePath} target="_blank" rel="noreferrer" title="Click to open original file">
-                <img src={thumbnailPath} className="img-responsive" alt={artifact.title || 'Artifact media'} />
+      <EntrySections kind="artifact" entry={artifact} tabs={detailsTab}>
+        <div className="text-body" style={{ marginTop: '20px' }}>
+          <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(artifact.content || artifact.description || '') }} />
+        </div>
+        {hasMedia ? (
+          <div className="text-body" style={{ marginTop: '10px' }}>
+            {thumbnailPath ? (
+              <div className="artifact-img">
+                <a href={filePath} target="_blank" rel="noreferrer" title="Click to open original file">
+                  <img src={thumbnailPath} className="img-responsive" alt={artifact.title || 'Artifact media'} />
+                </a>
+              </div>
+            ) : null}
+            <p className="help-block">
+              {fileName}{' '}
+              <a href={filePath} className="no-underline" target="_blank" rel="noreferrer" title="Click to open/download original file">
+                <i className="fa fa-download"></i> Download
               </a>
-            </div>
-          ) : null}
-          <p className="help-block">
-            {fileName}{' '}
-            <a href={filePath} className="no-underline" target="_blank" rel="noreferrer" title="Click to open/download original file">
-              <i className="fa fa-download"></i> Download
+              <br />
+              <small style={{ marginBottom: '10px', display: 'inline-block' }} className="text-muted-2">
+                {fileType || 'file'} • {formatFileSize(file.size)}
+                {friendlyModifiedDate ? (
+                  <>
+                    {' • '}
+                    <span title={fullModifiedDateTooltip}>
+                      {friendlyModifiedDate}
+                    </span>
+                  </>
+                ) : null}
+              </small>
+            </p>
+          </div>
+        ) : null}
+
+        <section className="panel panel-default" style={{ marginTop: 16 }} aria-labelledby="artifact-provenance-heading">
+          <div className="panel-heading"><strong id="artifact-provenance-heading">Evidence Provenance</strong></div>
+          <div className="panel-body">
+            <dl className="dl-horizontal" style={{ marginBottom: 0 }}>
+              <dt>Artifact kind</dt>
+              <dd>{ARTIFACT_TYPE_OPTIONS.find((option) => option.value === typedArtifact.artifactType)?.label || 'Other'}</dd>
+              <dt>Origin</dt>
+              <dd>{ORIGIN_TYPE_OPTIONS.find((option) => option.value === provenance.originType)?.label || 'Unknown origin'}</dd>
+              <dt>Creator</dt><dd>{provenance.creator || 'Unknown'}</dd>
+              <dt>Publisher</dt><dd>{provenance.publisher || 'Unknown'}</dd>
+              <dt>Published</dt><dd>{formatFriendlyDate(provenance.publicationDate) || 'Unknown'}</dd>
+              <dt>Captured</dt><dd>{formatFriendlyDate(provenance.captureDate) || 'Unknown'}</dd>
+              {provenance.archiveUrl ? <><dt>Archive</dt><dd><a href={provenance.archiveUrl} target="_blank" rel="noreferrer">{provenance.archiveUrl}</a></dd></> : null}
+              {provenance.checksum ? <><dt>Checksum</dt><dd><code>{provenance.checksum}</code></dd></> : null}
+              {provenance.accessLimitations ? <><dt>Access limits</dt><dd>{provenance.accessLimitations}</dd></> : null}
+              {provenance.verifiabilityNotes ? <><dt>Verification</dt><dd>{provenance.verifiabilityNotes}</dd></> : null}
+            </dl>
+          </div>
+        </section>
+        <ArtifactSourceIntegrityPanel
+          artifactId={artifact._id}
+          sourceUrl={String(artifact.source || provenance.archiveUrl || '')}
+          initialIntegrity={provenance.sourceIntegrity ? { status: provenance.sourceIntegrity.status || 'unchecked', ...provenance.sourceIntegrity } : undefined}
+        />
+        <ArtifactQualityPanel artifactId={artifact._id} initialQuality={provenance.sourceQuality} />
+        <EntryRelatedTopics entry={artifact} topicLinks={topicLinks} />
+
+        {artifacts.length > 0 && (
+          <EntryList
+            title="Artifacts"
+            icon="paperclip"
+            iconColor="text-muted"
+            count={artifact.childrenCount?.artifacts?.accepted ?? artifacts.length}
+          >
+            {artifacts.map((childArtifact) => (
+              <li key={childArtifact._id} className="list-group-item">
+                <Link to={`/artifacts/entry/${(childArtifact as unknown as Artifact).friendlyUrl || childArtifact._id}/${childArtifact._id}`}>
+                  {childArtifact.title || '(Untitled)'}
+                </Link>
+              </li>
+            ))}
+          </EntryList>
+        )}
+
+        {args.length > 0 && (
+          <EntryList
+            title="Facts"
+            icon="flash"
+            iconColor="text-primary"
+            count={artifact.childrenCount?.arguments?.accepted ?? args.length}
+          >
+            {args.map((arg) => (
+              <ArgumentEntryRow key={arg._id} argument={arg as unknown as Argument} subtitle={false} />
+            ))}
+          </EntryList>
+        )}
+
+        {questions.length > 0 && (
+          <EntryList
+            title="Questions"
+            icon="question-circle"
+            iconColor="text-success-x"
+            count={artifact.childrenCount?.questions?.accepted ?? questions.length}
+          >
+            {questions.map((question) => (
+              <QuestionEntryRow key={question._id} question={question as unknown as Question} subtitle={false} />
+            ))}
+          </EntryList>
+        )}
+
+        {issues.length > 0 && (
+          <EntryList
+            title="Issues"
+            icon="exclamation-triangle"
+            iconColor="text-warning"
+            count={artifact.childrenCount?.issues?.accepted ?? issues.length}
+          >
+            {issues.map((issue) => (
+              <IssueEntryRow key={issue._id} issue={issue as unknown as Issue} subtitle={false} />
+            ))}
+          </EntryList>
+        )}
+
+        {opinions.length > 0 && (
+          <EntryList
+            title="Comments"
+            icon="comment"
+            iconColor="text-info"
+            count={artifact.childrenCount?.opinions?.accepted ?? opinions.length}
+          >
+            {opinions.map((opinion) => (
+              <OpinionEntryRow key={opinion._id} opinion={opinion as unknown as Opinion} subtitle={false} />
+            ))}
+          </EntryList>
+        )}
+
+        {artifact.source && (
+          <p style={{ marginTop: '16px' }}>
+            <strong>Source:</strong>{' '}
+            <a href={artifact.source} target="_blank" rel="noopener noreferrer">
+              {artifact.source}
             </a>
-            <br />
-            <small style={{ marginBottom: '10px', display: 'inline-block' }} className="text-muted-2">
-              {fileType || 'file'} • {formatFileSize(file.size)}
-              {friendlyModifiedDate ? (
-                <>
-                  {' • '}
-                  <span title={fullModifiedDateTooltip}>
-                    {friendlyModifiedDate}
-                  </span>
-                </>
-              ) : null}
-            </small>
           </p>
-        </div>
-      ) : null}
-
-      <section className="panel panel-default" style={{ marginTop: 16 }} aria-labelledby="artifact-provenance-heading">
-        <div className="panel-heading"><strong id="artifact-provenance-heading">Evidence Provenance</strong></div>
-        <div className="panel-body">
-          <dl className="dl-horizontal" style={{ marginBottom: 0 }}>
-            <dt>Artifact kind</dt>
-            <dd>{ARTIFACT_TYPE_OPTIONS.find((option) => option.value === typedArtifact.artifactType)?.label || 'Other'}</dd>
-            <dt>Origin</dt>
-            <dd>{ORIGIN_TYPE_OPTIONS.find((option) => option.value === provenance.originType)?.label || 'Unknown origin'}</dd>
-            <dt>Creator</dt><dd>{provenance.creator || 'Unknown'}</dd>
-            <dt>Publisher</dt><dd>{provenance.publisher || 'Unknown'}</dd>
-            <dt>Published</dt><dd>{formatFriendlyDate(provenance.publicationDate) || 'Unknown'}</dd>
-            <dt>Captured</dt><dd>{formatFriendlyDate(provenance.captureDate) || 'Unknown'}</dd>
-            {provenance.archiveUrl ? <><dt>Archive</dt><dd><a href={provenance.archiveUrl} target="_blank" rel="noreferrer">{provenance.archiveUrl}</a></dd></> : null}
-            {provenance.checksum ? <><dt>Checksum</dt><dd><code>{provenance.checksum}</code></dd></> : null}
-            {provenance.accessLimitations ? <><dt>Access limits</dt><dd>{provenance.accessLimitations}</dd></> : null}
-            {provenance.verifiabilityNotes ? <><dt>Verification</dt><dd>{provenance.verifiabilityNotes}</dd></> : null}
-          </dl>
-        </div>
-      </section>
-      <ArtifactSourceIntegrityPanel
-        artifactId={artifact._id}
-        sourceUrl={String(artifact.source || provenance.archiveUrl || '')}
-        initialIntegrity={provenance.sourceIntegrity ? { status: provenance.sourceIntegrity.status || 'unchecked', ...provenance.sourceIntegrity } : undefined}
-      />
-      <ArtifactQualityPanel artifactId={artifact._id} initialQuality={provenance.sourceQuality} />
-      <EntryRelatedTopics entry={artifact} topicLinks={topicLinks} />
-
-      {artifacts.length > 0 && (
-        <EntryList
-          title="Artifacts"
-          icon="paperclip"
-          iconColor="text-muted"
-          count={artifact.childrenCount?.artifacts?.accepted ?? artifacts.length}
-        >
-          {artifacts.map((childArtifact) => (
-            <li key={childArtifact._id} className="list-group-item">
-              <Link to={`/artifacts/entry/${(childArtifact as unknown as Artifact).friendlyUrl || childArtifact._id}/${childArtifact._id}`}>
-                {childArtifact.title || '(Untitled)'}
-              </Link>
-            </li>
-          ))}
-        </EntryList>
-      )}
-
-      {args.length > 0 && (
-        <EntryList
-          title="Facts"
-          icon="flash"
-          iconColor="text-primary"
-          count={artifact.childrenCount?.arguments?.accepted ?? args.length}
-        >
-          {args.map((arg) => (
-            <ArgumentEntryRow key={arg._id} argument={arg as unknown as Argument} subtitle={false} />
-          ))}
-        </EntryList>
-      )}
-
-      {questions.length > 0 && (
-        <EntryList
-          title="Questions"
-          icon="question-circle"
-          iconColor="text-success-x"
-          count={artifact.childrenCount?.questions?.accepted ?? questions.length}
-        >
-          {questions.map((question) => (
-            <QuestionEntryRow key={question._id} question={question as unknown as Question} subtitle={false} />
-          ))}
-        </EntryList>
-      )}
-
-      {issues.length > 0 && (
-        <EntryList
-          title="Issues"
-          icon="exclamation-triangle"
-          iconColor="text-warning"
-          count={artifact.childrenCount?.issues?.accepted ?? issues.length}
-        >
-          {issues.map((issue) => (
-            <IssueEntryRow key={issue._id} issue={issue as unknown as Issue} subtitle={false} />
-          ))}
-        </EntryList>
-      )}
-
-      {opinions.length > 0 && (
-        <EntryList
-          title="Comments"
-          icon="comment"
-          iconColor="text-info"
-          count={artifact.childrenCount?.opinions?.accepted ?? opinions.length}
-        >
-          {opinions.map((opinion) => (
-            <OpinionEntryRow key={opinion._id} opinion={opinion as unknown as Opinion} subtitle={false} />
-          ))}
-        </EntryList>
-      )}
-
-      {artifact.source && (
-        <p style={{ marginTop: '16px' }}>
-          <strong>Source:</strong>{' '}
-          <a href={artifact.source} target="_blank" rel="noopener noreferrer">
-            {artifact.source}
-          </a>
-        </p>
-      )}
+        )}
+      </EntrySections>
 
       <EntryMetaBlock entry={artifact} />
 

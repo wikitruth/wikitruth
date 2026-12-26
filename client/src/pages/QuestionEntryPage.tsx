@@ -5,7 +5,7 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import Breadcrumb from '../components/common/Breadcrumb';
 import GeoPatternBackground from '../components/common/GeoPatternBackground';
 import PageHeader from '../components/common/PageHeader';
-import PageTabs from '../components/common/PageTabs';
+import EntrySections from '../components/Entry/EntrySections';
 import Alert from '../components/common/Alert';
 import type { QuestionEntryResponse } from '../types/api';
 import type { LegacyEntity } from '../types/legacy';
@@ -77,25 +77,11 @@ const QuestionEntryPage: React.FC = () => {
       url: `/questions/entry/${encodeURIComponent(String(question.friendlyUrl || question._id))}/${encodeURIComponent(String(question._id))}`,
     },
     {
-      id: 'answers',
-      title: 'Answers',
-      icon: 'check-circle-o',
-      url: `/answers?question=${encodeURIComponent(String(question._id || ''))}`,
-      count: Number(question.childrenCount?.answers?.accepted || 0),
-    },
-    {
       id: 'issues',
       title: 'Issues',
       icon: 'exclamation-circle',
       url: `/issues?question=${encodeURIComponent(String(question._id || ''))}`,
       count: Number(question.childrenCount?.issues?.accepted || 0),
-    },
-    {
-      id: 'comments',
-      title: 'Comments',
-      icon: 'comments-o',
-      url: `/opinions?question=${encodeURIComponent(String(question._id || ''))}`,
-      count: Number(question.childrenCount?.opinions?.accepted || 0),
     },
   ].filter((tab) => tab.id === 'details' || Number(tab.count || 0) > 0);
 
@@ -120,54 +106,54 @@ const QuestionEntryPage: React.FC = () => {
         moreActions={<EntryActionsMenu entry={question} editPath={`/questions/edit/${encodeURIComponent(question._id)}`} />}
       />
       
-      <PageTabs tabs={tabs} activeTab="details" />
-
-      {/* Question content */}
-      <div className="text-body collapsible" style={{ marginTop: '20px' }}>
-        {question.content ? (
-          <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(question.content) }} />
-        ) : question.description && (
-          <p className="lead">{question.description}</p>
+      <EntrySections kind="question" entry={question} tabs={tabs}>
+        {/* Question content */}
+        <div className="text-body collapsible" style={{ marginTop: '20px' }}>
+          {question.content ? (
+            <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(question.content) }} />
+          ) : question.description && (
+            <p className="lead">{question.description}</p>
+          )}
+        </div>
+        {answers.length > 0 && (
+          <EntryList
+            title="Answers"
+            icon="check-circle-o"
+            iconColor="text-success-x"
+            count={question.childrenCount?.answers?.accepted ?? answers.length}
+          >
+            {answers.map((answer) => (
+              <AnswerEntryRow key={answer._id} answer={answer as unknown as Answer} subtitle={false} />
+            ))}
+          </EntryList>
         )}
-      </div>
-      {answers.length > 0 && (
-        <EntryList
-          title="Answers"
-          icon="check-circle-o"
-          iconColor="text-success-x"
-          count={question.childrenCount?.answers?.accepted ?? answers.length}
-        >
-          {answers.map((answer) => (
-            <AnswerEntryRow key={answer._id} answer={answer as unknown as Answer} subtitle={false} />
-          ))}
-        </EntryList>
-      )}
 
-      {issues.length > 0 && (
-        <EntryList
-          title="Issues"
-          icon="exclamation-triangle"
-          iconColor="text-warning"
-          count={question.childrenCount?.issues?.accepted ?? issues.length}
-        >
-          {issues.map((issue) => (
-            <IssueEntryRow key={issue._id} issue={issue as unknown as Issue} subtitle={false} />
-          ))}
-        </EntryList>
-      )}
+        {issues.length > 0 && (
+          <EntryList
+            title="Issues"
+            icon="exclamation-triangle"
+            iconColor="text-warning"
+            count={question.childrenCount?.issues?.accepted ?? issues.length}
+          >
+            {issues.map((issue) => (
+              <IssueEntryRow key={issue._id} issue={issue as unknown as Issue} subtitle={false} />
+            ))}
+          </EntryList>
+        )}
 
-      {opinions.length > 0 && (
-        <EntryList
-          title="Comments"
-          icon="comment"
-          iconColor="text-info"
-          count={question.childrenCount?.opinions?.accepted ?? opinions.length}
-        >
-          {opinions.map((opinion) => (
-            <OpinionEntryRow key={opinion._id} opinion={opinion as unknown as Opinion} subtitle={false} />
-          ))}
-        </EntryList>
-      )}
+        {opinions.length > 0 && (
+          <EntryList
+            title="Comments"
+            icon="comment"
+            iconColor="text-info"
+            count={question.childrenCount?.opinions?.accepted ?? opinions.length}
+          >
+            {opinions.map((opinion) => (
+              <OpinionEntryRow key={opinion._id} opinion={opinion as unknown as Opinion} subtitle={false} />
+            ))}
+          </EntryList>
+        )}
+      </EntrySections>
 
       <EntryMetaBlock entry={question} />
 

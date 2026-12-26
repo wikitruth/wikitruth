@@ -12,6 +12,7 @@ const constants = constantsMod as unknown as WikitruthConstants;
 const db = (appModForDb as unknown as { db: { models: Record<string, any> } }).db.models;
 
 type ArgumentWriteBody = {
+  artifactId?: string;
   title?: unknown;
   description?: unknown;
   content?: unknown;
@@ -45,8 +46,12 @@ export async function createArgument(req: WikitruthRequest, res: WikitruthRespon
     return res.status(400).json({ error: 'Parent fact not found' });
   }
   const topicOwnerId = body.topicId || body.ownerId || req.query.topic || null;
-  const ownerId = parentArgument?.ownerId || topicOwnerId || groupId || null;
+  const artifact = body.artifactId && !parentArgument
+    ? await db.Artifact.findOne({ _id: body.artifactId, private: false }).lean() : null;
+  if (body.artifactId && !artifact) return res.status(400).json({ error: 'Select one public parent artifact.' });
+  const ownerId = parentArgument?.ownerId || artifact?._id || topicOwnerId || groupId || null;
   const ownerType = parentArgument?.ownerType
+    || (artifact && constants.OBJECT_TYPES.artifact)
     || (topicOwnerId ? constants.OBJECT_TYPES.topic : groupId ? constants.OBJECT_TYPES.group : constants.OBJECT_TYPES.topic);
   const isPrivate = Boolean(body.private);
   const requestedTypeId = Number(body.typeId);
@@ -197,8 +202,11 @@ export async function updateArgument(req: WikitruthRequest, res: WikitruthRespon
   }
 
   if (typeof body.topicId !== 'undefined' || typeof body.ownerId !== 'undefined') {
-    argument.ownerId = body.topicId || body.ownerId || null;
-    argument.ownerType = constants.OBJECT_TYPES.topic;
+    const nextOwnerId = body.topicId || body.ownerId || null;
+    if (String(nextOwnerId) !== String(argument.ownerId || null)) {
+      argument.ownerId = nextOwnerId;
+      argument.ownerType = constants.OBJECT_TYPES.topic;
+    }
   }
 
   if (typeof body.groupId !== 'undefined') {

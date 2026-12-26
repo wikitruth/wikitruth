@@ -23,6 +23,9 @@ const factory: SchemaFactory = function (app, mongoose) {
       ],
     },
     questionId: { type: mongoose.Schema.ObjectId },
+    // Older answers used the same owner pair as other reply types.
+    ownerType: { type: Number },
+    ownerId: { type: mongoose.Schema.ObjectId },
     groupId: { type: mongoose.Schema.ObjectId, ref: 'Group', default: null },
     categoryId: { type: mongoose.Schema.ObjectId, ref: 'Topic' }, // the root topic where this entry belong
     createDate: { type: Date, default: Date.now },

@@ -1,4 +1,5 @@
 'use strict';
+import { entryListScope } from './entryListScope';
 import type { FlowUtilsModule } from '../../types/legacyModules';
 
 import type { Router } from 'express';
@@ -89,15 +90,12 @@ async function GET_arguments(req: WikitruthRequest, res: WikitruthResponse) {
   flowUtils.setScreeningModel(req, model);
 
   const query: ServiceQuery = {
-    ownerType: constants.OBJECT_TYPES.topic,
+    ...entryListScope('argument', req.query),
     private: false,
   };
 
   applyViewModeFilter(req, query as Record<string, unknown>, model.screening?.status);
 
-  if (req.query.topic) {
-    query.ownerId = req.query.topic;
-  }
 
   const argumentsList = await argumentsService.getArgumentsList(query, {
     limit: 50,

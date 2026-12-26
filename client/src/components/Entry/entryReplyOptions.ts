@@ -1,4 +1,5 @@
 import type { LegacyEntity } from '../../types/legacy';
+import { scopedCreatePath } from '../../utils/entryListScope';
 
 export type SupportedEntryObjectName =
   | 'topic'
@@ -37,7 +38,7 @@ export function getTopicIdForReply(entry: LegacyEntity, objectName: string): str
   if (objectName === 'topic') {
     return String(entry._id || '');
   }
-  return String(entry.ownerId || entry.topicId || entry.parentTopic?._id || '');
+  return String(entry.parentTopic?._id || entry.topicId || (Number(entry.ownerType) === 1 ? entry.ownerId : '') || '');
 }
 
 export function buildEntryReplyOptions(
@@ -50,11 +51,12 @@ export function buildEntryReplyOptions(
   const encodeCurrentContext = (basePath: string) =>
     `${basePath}?${encodeURIComponent(objectName)}=${encodeURIComponent(entryId)}`;
   const createTopicId = encodeURIComponent(topicId || entryId);
-  const hasQuestionContext = Boolean(entry.parentQuestion?._id) || objectName === 'question';
+  const questionId = objectName === 'question' ? entryId : entry.parentQuestion?._id || entry.questionId;
+  const hasQuestionContext = Boolean(questionId);
 
   if (objectName !== 'issue' && objectName !== 'opinion') {
     if (!hasQuestionContext) {
-      if (objectName !== 'argument') {
+      if (objectName !== 'argument' && topicId) {
         items.push({
           key: 'new-topic',
           label: 'New Topic',
@@ -79,7 +81,7 @@ export function buildEntryReplyOptions(
           key: 'new-artifact',
           label: 'New Artifact',
           iconClass: 'fa fa-puzzle-piece',
-          to: encodeCurrentContext('/artifacts/create'),
+          to: objectName === 'artifact' ? encodeCurrentContext('/artifacts/create') : scopedCreatePath('/artifacts/create', 'topic', topicId),
         },
         {
           key: 'new-issue',
@@ -95,7 +97,7 @@ export function buildEntryReplyOptions(
           key: 'new-answer',
           label: 'New Answer',
           iconClass: 'fa fa-check-circle-o',
-          to: encodeCurrentContext('/answers/create'),
+          to: scopedCreatePath('/answers/create', 'question', questionId),
         },
         {
           key: 'new-issue',
@@ -119,7 +121,7 @@ export function buildEntryReplyOptions(
     key: 'new-comment',
     label: 'New Comment',
     iconClass: 'fa fa-comments-o',
-    to: encodeCurrentContext('/opinions/create'),
+    to: scopedCreatePath('/opinions/create', objectName, entryId),
     dividerBefore: items.length > 0 && !items[items.length - 1].dividerBefore,
   });
 

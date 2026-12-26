@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import apiService from '../../services/api';
 import type { LegacyEntity } from '../../types/legacy';
+import { scopedCreatePath } from '../../utils/entryListScope';
 
 type SupportedObjectName = 'topic' | 'argument' | 'question' | 'answer' | 'issue' | 'opinion' | 'artifact';
 type ContributionKind = 'comment' | 'issue' | 'fact' | 'question' | 'answer' | 'artifact' | 'topic';
@@ -54,10 +55,12 @@ const ContextualContributionDrawer: React.FC<ContextualContributionDrawerProps> 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const contextQuery = `${encodeURIComponent(objectName)}=${encodeURIComponent(entryId)}`;
-  const fullEditorPath = kind === 'topic'
-    ? `${FULL_EDITOR[kind]}?topic=${encodeURIComponent(topicId || entryId)}`
-    : `${FULL_EDITOR[kind]}?${contextQuery}`;
+  const attachHere = kind === 'comment' || kind === 'issue'
+    || ((kind === 'fact' || kind === 'question') && (objectName === 'argument' || objectName === 'artifact'))
+    || (kind === 'artifact' && objectName === 'artifact');
+  const fullEditorPath = kind === 'answer'
+    ? scopedCreatePath(FULL_EDITOR[kind], 'question', questionId)
+    : scopedCreatePath(FULL_EDITOR[kind], attachHere ? objectName : 'topic', attachHere ? entryId : topicId);
 
   const submit = async () => {
     if (title.trim().length < 3 || content.trim().length < 10) {
@@ -77,16 +80,24 @@ const ContextualContributionDrawer: React.FC<ContextualContributionDrawerProps> 
           response = await apiService.createIssue({ ...common, ownerId: entryId, ownerType: objectName, categoryId: topicId || undefined });
           break;
         case 'fact':
-          response = await apiService.createArgument({ ...common, topicId, typeId: 1 });
+          response = await apiService.createArgument({
+            ...common, topicId, typeId: 1,
+            ...(objectName === 'argument' ? { parentId: entryId, supportsParent: true } : {}),
+            ...(objectName === 'artifact' ? { artifactId: entryId } : {}),
+          });
           break;
         case 'question':
-          response = await apiService.createQuestion({ ...common, topicId });
+          response = await apiService.createQuestion({
+            ...common, topicId,
+            ...(objectName === 'argument' ? { argumentId: entryId } : {}),
+            ...(objectName === 'artifact' ? { artifactId: entryId } : {}),
+          });
           break;
         case 'answer':
           response = await apiService.createAnswer({ ...common, questionId });
           break;
         case 'artifact':
-          response = await apiService.createArtifact({ ...common, topicId, source: source.trim() });
+          response = await apiService.createArtifact({ ...common, topicId, source: source.trim(), parentId: objectName === 'artifact' ? entryId : undefined });
           break;
         case 'topic':
           response = await apiService.createTopic({ ...common, parentId: topicId || entryId, topicId: topicId || entryId });

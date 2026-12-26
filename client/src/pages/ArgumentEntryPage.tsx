@@ -5,7 +5,7 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import Breadcrumb from '../components/common/Breadcrumb';
 import GeoPatternBackground from '../components/common/GeoPatternBackground';
 import PageHeader from '../components/common/PageHeader';
-import PageTabs from '../components/common/PageTabs';
+import EntrySections from '../components/Entry/EntrySections';
 import Alert from '../components/common/Alert';
 import type { ArgumentEntryResponse } from '../types/api';
 import type { LegacyEntity } from '../types/legacy';
@@ -129,13 +129,6 @@ const ArgumentEntryPage: React.FC = () => {
       icon: 'exclamation-circle',
       url: `/issues?argument=${encodeURIComponent(String(argument._id || ''))}`,
       count: Number(argument.childrenCount?.issues?.accepted || 0),
-    },
-    {
-      id: 'comments',
-      title: 'Comments',
-      icon: 'comments-o',
-      url: `/opinions?argument=${encodeURIComponent(String(argument._id || ''))}`,
-      count: Number(argument.childrenCount?.opinions?.accepted || 0),
     },
   ].filter((tab) => tab.id === 'details' || Number(tab.count || 0) > 0);
 
@@ -292,56 +285,56 @@ const ArgumentEntryPage: React.FC = () => {
         </div>
       )}
       
-      <PageTabs tabs={tabs} activeTab="details" />
+      <EntrySections kind="argument" entry={argument} tabs={tabs}>
+        {/* Argument content */}
+        <div className="text-body collapsible" style={{ marginTop: '20px' }}>
+          {argument.content ? (
+            <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(argument.content) }} />
+          ) : argument.description && (
+            <p className="lead">{argument.description}</p>
+          )}
+        </div>
+        <EntryRelatedTopics entry={argument} topicLinks={data.topicLinks} />
 
-      {/* Argument content */}
-      <div className="text-body collapsible" style={{ marginTop: '20px' }}>
-        {argument.content ? (
-          <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(argument.content) }} />
-        ) : argument.description && (
-          <p className="lead">{argument.description}</p>
+        {questions.length > 0 && (
+          <EntryList
+            title="Questions"
+            icon="question-circle"
+            iconColor="text-success-x"
+            count={argument.childrenCount?.questions?.accepted ?? questions.length}
+          >
+            {questions.map((question) => (
+              <QuestionEntryRow key={question._id} question={question as unknown as Question} subtitle={false} />
+            ))}
+          </EntryList>
         )}
-      </div>
-      <EntryRelatedTopics entry={argument} topicLinks={data.topicLinks} />
 
-      {questions.length > 0 && (
-        <EntryList
-          title="Questions"
-          icon="question-circle"
-          iconColor="text-success-x"
-          count={argument.childrenCount?.questions?.accepted ?? questions.length}
-        >
-          {questions.map((question) => (
-            <QuestionEntryRow key={question._id} question={question as unknown as Question} subtitle={false} />
-          ))}
-        </EntryList>
-      )}
+        {issues.length > 0 && (
+          <EntryList
+            title="Issues"
+            icon="exclamation-triangle"
+            iconColor="text-warning"
+            count={argument.childrenCount?.issues?.accepted ?? issues.length}
+          >
+            {issues.map((issue) => (
+              <IssueEntryRow key={issue._id} issue={issue as unknown as Issue} subtitle={false} />
+            ))}
+          </EntryList>
+        )}
 
-      {issues.length > 0 && (
-        <EntryList
-          title="Issues"
-          icon="exclamation-triangle"
-          iconColor="text-warning"
-          count={argument.childrenCount?.issues?.accepted ?? issues.length}
-        >
-          {issues.map((issue) => (
-            <IssueEntryRow key={issue._id} issue={issue as unknown as Issue} subtitle={false} />
-          ))}
-        </EntryList>
-      )}
-
-      {opinions.length > 0 && (
-        <EntryList
-          title="Comments"
-          icon="comment"
-          iconColor="text-info"
-          count={argument.childrenCount?.opinions?.accepted ?? opinions.length}
-        >
-          {opinions.map((opinion) => (
-            <OpinionEntryRow key={opinion._id} opinion={opinion as unknown as Opinion} subtitle={false} />
-          ))}
-        </EntryList>
-      )}
+        {opinions.length > 0 && (
+          <EntryList
+            title="Comments"
+            icon="comment"
+            iconColor="text-info"
+            count={argument.childrenCount?.opinions?.accepted ?? opinions.length}
+          >
+            {opinions.map((opinion) => (
+              <OpinionEntryRow key={opinion._id} opinion={opinion as unknown as Opinion} subtitle={false} />
+            ))}
+          </EntryList>
+        )}
+      </EntrySections>
 
       <EntryMetaBlock entry={argument} />
 

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, Link } from 'react-router';
+import { scopedCreatePath } from '../utils/entryListScope';
 import apiService from '../services/api';
 import type { Topic } from '../types';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -126,7 +127,7 @@ const TopicsPage: React.FC = () => {
         iconColor="text-success-x"
         actions={
           user && activeRole !== 'reader' ? (
-            <Link to="/topics/create" className="btn btn-success">
+            <Link to={scopedCreatePath('/topics/create', 'topic', topicId)} className="btn btn-success">
               <i className="fa fa-plus"></i> New Topic
             </Link>
           ) : undefined
@@ -218,7 +219,7 @@ const TopicsPage: React.FC = () => {
           icon="folder-open"
           title={searchQuery ? `No topics found matching "${searchQuery}"` : 'No topics yet'}
           description={searchQuery ? 'Try adjusting your search terms.' : 'Be the first to create a topic.'}
-          action={!searchQuery && user && activeRole !== 'reader' ? <Link to="/topics/create" className="btn btn-primary"><i className="fa fa-plus"></i> Create Topic</Link> : undefined}
+          action={!searchQuery && user && activeRole !== 'reader' ? <Link to={scopedCreatePath('/topics/create', 'topic', topicId)} className="btn btn-primary"><i className="fa fa-plus"></i> Create Topic</Link> : undefined}
         />
       )}
     </div></ContentVisibilityScope>

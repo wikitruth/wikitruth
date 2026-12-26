@@ -4,7 +4,7 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import Breadcrumb from '../components/common/Breadcrumb';
 import GeoPatternBackground from '../components/common/GeoPatternBackground';
 import PageHeader from '../components/common/PageHeader';
-import PageTabs from '../components/common/PageTabs';
+import EntrySections from '../components/Entry/EntrySections';
 import Alert from '../components/common/Alert';
 import EntryList from '../components/common/EntryList';
 import IssueEntryRow from '../components/EntryRow/IssueEntryRow';
@@ -108,44 +108,45 @@ const OpinionEntryPage: React.FC = () => {
         moreActions={<EntryActionsMenu entry={opinion} editPath={`/opinions/edit/${encodeURIComponent(opinion._id)}`} />}
       />
       
-      <PageTabs tabs={tabs} activeTab="details" />
-      <CommentRevisionNotice opinion={typedOpinion} />
+      <EntrySections kind="opinion" entry={opinion} tabs={tabs}>
+        <CommentRevisionNotice opinion={typedOpinion} />
 
-      {/* Opinion content */}
-      <div className="text-body collapsible" style={{ marginTop: '20px' }}>
-        {opinion.content ? (
-          <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(opinion.content) }} />
-        ) : opinion.contentPreview ? (
-          <p className="lead">{opinion.contentPreview}</p>
-        ) : opinion.description && (
-          <p className="lead">{opinion.description}</p>
+        {/* Opinion content */}
+        <div className="text-body collapsible" style={{ marginTop: '20px' }}>
+          {opinion.content ? (
+            <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(opinion.content) }} />
+          ) : opinion.contentPreview ? (
+            <p className="lead">{opinion.contentPreview}</p>
+          ) : opinion.description && (
+            <p className="lead">{opinion.description}</p>
+          )}
+        </div>
+        {issues.length > 0 && (
+          <EntryList
+            title="Issues"
+            icon="exclamation-triangle"
+            iconColor="text-warning"
+            count={opinion.childrenCount?.issues?.accepted ?? issues.length}
+          >
+            {issues.map((issue) => (
+              <IssueEntryRow key={issue._id} issue={issue as unknown as Issue} subtitle={false} />
+            ))}
+          </EntryList>
         )}
-      </div>
-      {issues.length > 0 && (
-        <EntryList
-          title="Issues"
-          icon="exclamation-triangle"
-          iconColor="text-warning"
-          count={opinion.childrenCount?.issues?.accepted ?? issues.length}
-        >
-          {issues.map((issue) => (
-            <IssueEntryRow key={issue._id} issue={issue as unknown as Issue} subtitle={false} />
-          ))}
-        </EntryList>
-      )}
 
-      {opinions.length > 0 && (
-        <EntryList
-          title="Comments"
-          icon="comment"
-          iconColor="text-info"
-          count={opinion.childrenCount?.opinions?.accepted ?? opinions.length}
-        >
-          {opinions.map((comment) => (
-            <OpinionEntryRow key={comment._id} opinion={comment as unknown as Opinion} subtitle={false} />
-          ))}
-        </EntryList>
-      )}
+        {opinions.length > 0 && (
+          <EntryList
+            title="Comments"
+            icon="comment"
+            iconColor="text-info"
+            count={opinion.childrenCount?.opinions?.accepted ?? opinions.length}
+          >
+            {opinions.map((comment) => (
+              <OpinionEntryRow key={comment._id} opinion={comment as unknown as Opinion} subtitle={false} />
+            ))}
+          </EntryList>
+        )}
+      </EntrySections>
 
       <EntryMetaBlock entry={opinion} />
 

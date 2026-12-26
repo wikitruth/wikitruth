@@ -21,6 +21,7 @@ const QuestionEditPage: React.FC = () => {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [topicId, setTopicId] = useState('');
+  const [topicOwned, setTopicOwned] = useState(false);
   const [references, setReferences] = useState('');
   const [isPrivate, setIsPrivate] = useState(false);
 
@@ -42,6 +43,7 @@ const QuestionEditPage: React.FC = () => {
         setTitle(question.title || '');
         setDescription(question.content || question.description || '');
         setTopicId(String(question.ownerId || ''));
+        setTopicOwned(!question.ownerType || Number(question.ownerType) === 1);
         setReferences(question.references || '');
         setIsPrivate(Boolean(question.private));
       } catch (err) {
@@ -69,7 +71,7 @@ const QuestionEditPage: React.FC = () => {
       const response = await apiService.updateQuestion(id, {
         title,
         description,
-        topicId,
+        topicId: topicOwned ? topicId : undefined,
         references,
         private: isPrivate,
       });
@@ -100,7 +102,7 @@ const QuestionEditPage: React.FC = () => {
           <form onSubmit={handleSave}>
             <Input name="title" label="Question title" value={title} onChange={(e) => setTitle(e.target.value)} required />
             <RichTextEditor name="description" label="Question details" value={description} onChange={(_, html) => setDescription(html)} />
-            <Input name="topicId" label="Topic ID (optional)" value={topicId} onChange={(e) => setTopicId(e.target.value)} />
+            {topicOwned ? <Input name="topicId" label="Topic ID (optional)" value={topicId} onChange={(e) => setTopicId(e.target.value)} /> : null}
             <TextArea name="references" label="References (optional)" value={references} onChange={(e) => setReferences(e.target.value)} rows={3} />
             <Checkbox name="private" label="Private" checked={isPrivate} onChange={(e) => setIsPrivate(e.target.checked)} />
             <div className="form-group" style={{ marginTop: '20px' }}>

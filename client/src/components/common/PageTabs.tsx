@@ -47,7 +47,7 @@ const PageTabs: React.FC<PageTabsProps> = ({
     <ul className={className}>
       {tabs.map((tab) => (
         <li key={tab.id} className={isActive(tab) ? 'active' : ''}>
-          <Link to={tab.url}>
+          <Link to={tab.url} aria-current={isActive(tab) ? 'page' : undefined}>
             {tab.icon && <i className={`fa fa-${tab.icon}`} aria-hidden="true"></i>}{' '}
             {tab.title}
             {tab.count !== undefined && (

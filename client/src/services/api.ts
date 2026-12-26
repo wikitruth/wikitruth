@@ -1,3 +1,4 @@
+import { listPath, type EntryParent } from '../utils/entryListScope';
 // API service for making HTTP requests
 import type {
   LegacyApiResponse,
@@ -324,13 +325,8 @@ class ApiService {
   }
 
   // Arguments
-  async getArguments(topicId?: string, view?: string): Promise<LegacyApiResponse> {
-    const params = new URLSearchParams();
-    if (topicId) params.set('topic', topicId);
-    if (view) params.set('view', view);
-    const qs = params.toString();
-    const url = qs ? `/arguments?${qs}` : '/arguments';
-    return this.request<LegacyApiResponse>(url);
+  async getArguments(parentId?: string, view?: string, parent: EntryParent = 'topic'): Promise<LegacyApiResponse> {
+    return this.request<LegacyApiResponse>(listPath('arguments', parent, parentId, view));
   }
 
   async getArgumentEntry(
@@ -358,6 +354,7 @@ class ApiService {
   }
 
   async createArgument(payload: {
+    artifactId?: string;
     title: string;
     description: string;
     verdict?: string;
@@ -422,13 +419,8 @@ class ApiService {
   }
 
   // Questions
-  async getQuestions(topicId?: string, view?: string): Promise<LegacyApiResponse> {
-    const params = new URLSearchParams();
-    if (topicId) params.set('topic', topicId);
-    if (view) params.set('view', view);
-    const qs = params.toString();
-    const url = qs ? `/questions?${qs}` : '/questions';
-    return this.request<LegacyApiResponse>(url);
+  async getQuestions(parentId?: string, view?: string, parent: EntryParent = 'topic'): Promise<LegacyApiResponse> {
+    return this.request<LegacyApiResponse>(listPath('questions', parent, parentId, view));
   }
 
   async getQuestionEntry(id: string, view?: string): Promise<QuestionEntryResponse> {
@@ -436,6 +428,8 @@ class ApiService {
   }
 
   async createQuestion(payload: {
+    argumentId?: string;
+    artifactId?: string;
     title: string;
     description: string;
     topicId?: string;
@@ -466,13 +460,8 @@ class ApiService {
   }
 
   // Issues
-  async getIssues(topicId?: string, view?: string): Promise<LegacyApiResponse> {
-    const params = new URLSearchParams();
-    if (topicId) params.set('topic', topicId);
-    if (view) params.set('view', view);
-    const qs = params.toString();
-    const url = qs ? `/issues?${qs}` : '/issues';
-    return this.request<LegacyApiResponse>(url);
+  async getIssues(parentId?: string, view?: string, parent: EntryParent = 'topic'): Promise<LegacyApiResponse> {
+    return this.request<LegacyApiResponse>(listPath('issues', parent, parentId, view));
   }
 
   async getIssueEntry(id: string, view?: string): Promise<IssueEntryResponse> {
@@ -514,14 +503,8 @@ class ApiService {
   }
 
   // Opinions
-  async getOpinions(topicId?: string, view?: string, classification?: string): Promise<LegacyApiResponse> {
-    const params = new URLSearchParams();
-    if (topicId) params.set('topic', topicId);
-    if (view) params.set('view', view);
-    if (classification && classification !== 'all') params.set('classification', classification);
-    const qs = params.toString();
-    const url = qs ? `/opinions?${qs}` : '/opinions';
-    return this.request<LegacyApiResponse>(url);
+  async getOpinions(parentId?: string, view?: string, classification?: string, parent: EntryParent = 'topic'): Promise<LegacyApiResponse> {
+    return this.request<LegacyApiResponse>(listPath('opinions', parent, parentId, view, classification));
   }
 
   async getOpinionEntry(id: string, view?: string): Promise<OpinionEntryResponse> {
@@ -561,12 +544,7 @@ class ApiService {
 
   // Answers
   async getAnswers(questionId?: string, view?: string): Promise<LegacyApiResponse> {
-    const params = new URLSearchParams();
-    if (questionId) params.set('question', questionId);
-    if (view) params.set('view', view);
-    const qs = params.toString();
-    const url = qs ? `/answers?${qs}` : '/answers';
-    return this.request<LegacyApiResponse>(url);
+    return this.request<LegacyApiResponse>(listPath('answers', 'question', questionId, view));
   }
 
   async getAnswerEntry(id: string, view?: string): Promise<AnswerEntryResponse> {
@@ -603,13 +581,8 @@ class ApiService {
   }
 
   // Artifacts
-  async getArtifacts(topicId?: string, view?: string): Promise<LegacyApiResponse> {
-    const params = new URLSearchParams();
-    if (topicId) params.set('topic', topicId);
-    if (view) params.set('view', view);
-    const query = params.toString();
-    const url = query ? `/artifacts?${query}` : '/artifacts';
-    return this.request<LegacyApiResponse>(url);
+  async getArtifacts(parentId?: string, view?: string, parent: EntryParent = 'topic'): Promise<LegacyApiResponse> {
+    return this.request<LegacyApiResponse>(listPath('artifacts', parent, parentId, view));
   }
 
   async getArtifactEntry(id: string, view?: string): Promise<ArtifactEntryResponse> {

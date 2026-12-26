@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router';
+import { listContext, scopedCreatePath } from '../utils/entryListScope';
 import apiService from '../services/api';
 import LoadingSpinner from '../components/LoadingSpinner';
 import IssueEntryRow from '../components/EntryRow/IssueEntryRow';
@@ -15,7 +16,6 @@ import EmptyState from '../components/common/EmptyState';
 import { useAuth } from '../context/AuthContext';
 import type { LegacyEntity } from '../types/legacy';
 import type { Issue } from '../types';
-import { useNotification } from '../context/NotificationContext';
 import { ContentVisibilityScope } from '../context/ContentVisibilityContext';
 import { usePageContentVisibility } from '../hooks/usePageContentVisibility';
 
@@ -25,28 +25,28 @@ const IssuesPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('editDate');
-  const { override: viewMode, effectiveView, defaultLabel, setOverride } = usePageContentVisibility();
+  const { searchParams, override: viewMode, effectiveView, defaultLabel, setOverride } = usePageContentVisibility();
+  const { parent, id: parentId } = listContext(searchParams);
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 20;
-  const { addToast } = useNotification();
   const { user, activeRole } = useAuth();
 
-  const fetchIssues = useCallback(async () => {
-    try {
-      setLoading(true);
-      const data = await apiService.getIssues(undefined, effectiveView);
-      setIssues(data.issues || []);
-    } catch {
-      setError('Failed to load issues');
-      addToast('danger', 'Failed to load issues');
-    } finally {
-      setLoading(false);
-    }
-  }, [addToast, effectiveView]);
-
   useEffect(() => {
-    void fetchIssues();
-  }, [fetchIssues]);
+    let current = true;
+    setLoading(true);
+    setError(null);
+    setCurrentPage(1);
+    void apiService.getIssues(parentId, effectiveView, parent)
+      .then(result => {
+        if (current) setIssues(result.issues || []);
+      })
+      .catch(() => {
+        if (!current) return;
+        setError('Failed to load issues');
+      })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [effectiveView, parentId, parent]);
 
   // Filter and sort issues
   const filteredAndSortedIssues = React.useMemo(() => {
@@ -116,7 +116,7 @@ const IssuesPage: React.FC = () => {
         iconColor="text-warning"
         actions={
           user && activeRole !== 'reader' ? (
-            <Link to="/issues/create" className="btn btn-warning">
+            <Link to={scopedCreatePath('/issues/create', parent, parentId)} className="btn btn-warning">
               <i className="fa fa-plus"></i> Report Issue
             </Link>
           ) : undefined

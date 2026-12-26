@@ -39,12 +39,14 @@ const ArgumentCreatePage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const groupId = searchParams.get('group') || undefined;
   const topicIdFromQuery = String(searchParams.get('topic') || searchParams.get('topicId') || '').trim();
-  const parentIdFromQuery = String(searchParams.get('parent') || searchParams.get('parentId') || '').trim();
+  const parentIdFromQuery = String(searchParams.get('parent') || searchParams.get('parentId') || searchParams.get('argument') || '').trim();
+  const artifactId = searchParams.get('artifact') || undefined;
   const editId = String(searchParams.get('id') || '').trim();
   const isEditMode = Boolean(editId);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState(false);
   const [loadingExisting, setLoadingExisting] = useState(false);
+  const [topicOwned, setTopicOwned] = useState(true);
   const { addToast } = useNotification();
   const anonymousPrefill = useAnonymousContributionPrefill('argument');
 
@@ -76,7 +78,8 @@ const ArgumentCreatePage: React.FC = () => {
       const payload = {
         title: values.title,
         description: values.description,
-        topicId: values.topicId,
+        topicId: topicOwned ? values.topicId : undefined,
+        artifactId: isEditMode ? undefined : artifactId,
         private: values.private,
         sources: values.sources,
         groupId: groupId,
@@ -166,6 +169,7 @@ const ArgumentCreatePage: React.FC = () => {
         setFieldValue('title', String(argument.title || ''));
         setFieldValue('description', String(argument.content || argument.description || ''));
         setFieldValue('topicId', String(argument.ownerId || ''));
+        setTopicOwned(!argument.ownerType || Number(argument.ownerType) === 1);
         setFieldValue('private', Boolean(argument.private));
         setFieldValue('sources', String(argument.references || ''));
         setFieldValue('parentId', String(argument.parentId || ''));
@@ -259,14 +263,14 @@ const ArgumentCreatePage: React.FC = () => {
               options={FACT_TYPE_OPTIONS}
             />
 
-            <Input
+            {artifactId && !isEditMode ? <p>Attached to the selected artifact.</p> : topicOwned ? <Input
               name="topicId"
               label="Topic ID (optional)"
               value={values.topicId}
               onChange={handleChange}
               onBlur={handleBlur}
               placeholder="Enter topic id to attach this argument to a topic"
-            />
+            /> : null}
 
             <TextArea
               name="sources"

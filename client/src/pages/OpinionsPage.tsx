@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router';
+import { listContext, scopedCreatePath } from '../utils/entryListScope';
 import apiService from '../services/api';
 import LoadingSpinner from '../components/LoadingSpinner';
 import OpinionEntryRow from '../components/EntryRow/OpinionEntryRow';
@@ -15,7 +16,6 @@ import EmptyState from '../components/common/EmptyState';
 import { useAuth } from '../context/AuthContext';
 import type { LegacyEntity } from '../types/legacy';
 import type { Opinion } from '../types';
-import { useNotification } from '../context/NotificationContext';
 import { normalizeOpinionClassification, type OpinionClassification } from '../components/Entry/OpinionClassificationLabel';
 import { ContentVisibilityScope } from '../context/ContentVisibilityContext';
 import { usePageContentVisibility } from '../hooks/usePageContentVisibility';
@@ -27,28 +27,28 @@ const OpinionsPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('editDate');
   const [classification, setClassification] = useState<'all' | OpinionClassification>('all');
-  const { override: viewMode, effectiveView, defaultLabel, setOverride } = usePageContentVisibility();
+  const { searchParams, override: viewMode, effectiveView, defaultLabel, setOverride } = usePageContentVisibility();
+  const { parent, id: parentId } = listContext(searchParams);
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 20;
-  const { addToast } = useNotification();
   const { user, activeRole } = useAuth();
 
-  const fetchOpinions = useCallback(async () => {
-    try {
-      setLoading(true);
-      const data = await apiService.getOpinions(undefined, effectiveView, classification);
-      setOpinions(data.opinions || []);
-    } catch {
-      setError('Failed to load opinions');
-      addToast('danger', 'Failed to load opinions');
-    } finally {
-      setLoading(false);
-    }
-  }, [addToast, effectiveView, classification]);
-
   useEffect(() => {
-    void fetchOpinions();
-  }, [fetchOpinions]);
+    let current = true;
+    setLoading(true);
+    setError(null);
+    setCurrentPage(1);
+    void apiService.getOpinions(parentId, effectiveView, classification, parent)
+      .then(result => {
+        if (current) setOpinions(result.opinions || []);
+      })
+      .catch(() => {
+        if (!current) return;
+        setError('Failed to load opinions');
+      })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [effectiveView, parentId, parent, classification]);
 
   // Filter and sort opinions
   const filteredAndSortedOpinions = React.useMemo(() => {
@@ -123,7 +123,7 @@ const OpinionsPage: React.FC = () => {
         iconColor="text-info"
         actions={
           user && activeRole !== 'reader' ? (
-            <Link to="/opinions/create" className="btn btn-info">
+            <Link to={scopedCreatePath('/opinions/create', parent, parentId)} className="btn btn-info">
               <i className="fa fa-plus"></i> Share Opinion
             </Link>
           ) : undefined

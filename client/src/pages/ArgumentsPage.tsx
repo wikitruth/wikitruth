@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { useParams, Link } from 'react-router';
+import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router';
+import { listContext, scopedCreatePath } from '../utils/entryListScope';
 import apiService from '../services/api';
 import LoadingSpinner from '../components/LoadingSpinner';
 import ArgumentEntryRow from '../components/EntryRow/ArgumentEntryRow';
@@ -19,9 +20,8 @@ import { ContentVisibilityScope } from '../context/ContentVisibilityContext';
 import { usePageContentVisibility } from '../hooks/usePageContentVisibility';
 
 const ArgumentsPage: React.FC = () => {
-  const { id } = useParams();
   const { searchParams, override: viewMode, effectiveView, defaultLabel, setOverride } = usePageContentVisibility();
-  const topicId = searchParams.get('topic') || id;
+  const { parent, id: parentId } = listContext(searchParams);
   
   const [argumentsList, setArgumentsList] = useState<LegacyEntity[]>([]);
   const [loading, setLoading] = useState(true);
@@ -33,20 +33,22 @@ const ArgumentsPage: React.FC = () => {
   const { addToast } = useNotification();
   const { user, activeRole } = useAuth();
 
-  const fetchArguments = useCallback(async () => {
-    try {
-      const result = await apiService.getArguments(topicId, effectiveView);
-      setArgumentsList(result.arguments || []);
-      setLoading(false);
-    } catch {
-      addToast('danger', 'Failed to load arguments');
-      setLoading(false);
-    }
-  }, [addToast, effectiveView, topicId]);
-
   useEffect(() => {
-    void fetchArguments();
-  }, [fetchArguments]);
+    let current = true;
+    setLoading(true);
+    setCurrentPage(1);
+    void apiService.getArguments(parentId, effectiveView, parent)
+      .then(result => {
+        if (current) setArgumentsList(result.arguments || []);
+      })
+      .catch(() => {
+        if (!current) return;
+        setArgumentsList([]);
+        addToast('danger', 'Failed to load arguments');
+      })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [effectiveView, parentId, parent, addToast]);
 
   // Filter and sort arguments
   const filteredAndSortedArguments = React.useMemo(() => {
@@ -120,7 +122,7 @@ const ArgumentsPage: React.FC = () => {
         iconColor="text-primary"
         actions={
           user && activeRole !== 'reader' ? (
-            <Link to="/arguments/create" className="btn btn-primary">
+            <Link to={scopedCreatePath('/arguments/create', parent, parentId)} className="btn btn-primary">
               <i className="fa fa-plus"></i> New Argument
             </Link>
           ) : undefined

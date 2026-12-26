@@ -1,4 +1,5 @@
 'use strict';
+import { entryListScope } from './entryListScope';
 import type { FlowUtilsModule, ConstantsModule, UtilsModule } from '../../types/legacyModules';
 
 import type { Router } from 'express';
@@ -24,14 +25,11 @@ function attachAnswers(router: Router) {
       flowUtils.setScreeningModel(req, model);
       
       const query: Record<string, unknown> = {
-        ownerType: constants.OBJECT_TYPES.question,
+        ...entryListScope('answer', req.query),
         private: false,
       };
       applyViewModeFilter(req, query, (model.screening as { status?: unknown } | undefined)?.status);
       
-      if (req.query.question) {
-        query.ownerId = req.query.question;
-      }
       
       const results = await answersService.getAnswersList(query, { limit: 50 });
       model.answers = results;

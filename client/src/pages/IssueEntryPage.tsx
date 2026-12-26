@@ -4,7 +4,7 @@ import LoadingSpinner from '../components/LoadingSpinner';
 import Breadcrumb from '../components/common/Breadcrumb';
 import GeoPatternBackground from '../components/common/GeoPatternBackground';
 import PageHeader from '../components/common/PageHeader';
-import PageTabs from '../components/common/PageTabs';
+import EntrySections from '../components/Entry/EntrySections';
 import Alert from '../components/common/Alert';
 import EntryList from '../components/common/EntryList';
 import OpinionEntryRow from '../components/EntryRow/OpinionEntryRow';
@@ -102,30 +102,30 @@ const IssueEntryPage: React.FC = () => {
       />
       
       <IssueResolutionPanel issue={typedIssue} />
-      <PageTabs tabs={tabs} activeTab="details" />
-
-      {/* Issue content */}
-      <div className="text-body collapsible" style={{ marginTop: '20px' }}>
-        {issue.content ? (
-          <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(issue.content) }} />
-        ) : issue.contentPreview ? (
-          <p className="lead">{issue.contentPreview}</p>
-        ) : issue.description && (
-          <p className="lead">{issue.description}</p>
+      <EntrySections kind="issue" entry={issue} tabs={tabs}>
+        {/* Issue content */}
+        <div className="text-body collapsible" style={{ marginTop: '20px' }}>
+          {issue.content ? (
+            <div dangerouslySetInnerHTML={{ __html: sanitizeHtml(issue.content) }} />
+          ) : issue.contentPreview ? (
+            <p className="lead">{issue.contentPreview}</p>
+          ) : issue.description && (
+            <p className="lead">{issue.description}</p>
+          )}
+        </div>
+        {opinions.length > 0 && (
+          <EntryList
+            title="Comments"
+            icon="comment"
+            iconColor="text-info"
+            count={issue.childrenCount?.opinions?.accepted ?? opinions.length}
+          >
+            {opinions.map((opinion) => (
+              <OpinionEntryRow key={opinion._id} opinion={opinion as unknown as Opinion} subtitle={false} />
+            ))}
+          </EntryList>
         )}
-      </div>
-      {opinions.length > 0 && (
-        <EntryList
-          title="Comments"
-          icon="comment"
-          iconColor="text-info"
-          count={issue.childrenCount?.opinions?.accepted ?? opinions.length}
-        >
-          {opinions.map((opinion) => (
-            <OpinionEntryRow key={opinion._id} opinion={opinion as unknown as Opinion} subtitle={false} />
-          ))}
-        </EntryList>
-      )}
+      </EntrySections>
 
       <EntryMetaBlock entry={issue} />
 

@@ -1,4 +1,5 @@
 'use strict';
+import { entryListScope } from './entryListScope';
 import type { FlowUtilsModule, ConstantsModule } from '../../types/legacyModules';
 
 import type { Router } from 'express';
@@ -67,14 +68,11 @@ async function GET_opinions(req: WikitruthRequest, res: WikitruthResponse) {
   flowUtils.setScreeningModel(req, model);
   
   const query: Record<string, unknown> = {
-    ownerType: constants.OBJECT_TYPES.topic,
+    ...entryListScope('opinion', req.query),
     private: false,
   };
   applyViewModeFilter(req, query, (model.screening as { status?: unknown } | undefined)?.status);
   
-  if (req.query.topic) {
-    query.ownerId = req.query.topic;
-  }
   const classification = String(req.query.classification || '').trim().toLowerCase();
   if (['supplement', 'objection', 'question'].includes(classification)) {
     query['extras.classification'] = classification;

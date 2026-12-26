@@ -26,4 +26,10 @@ describe('entry reply options', () => {
     ]);
     expect(buildEntryReplyOptions(entry, 'artifact').map((item) => item.label)).toContain('New Comment');
   });
+
+  it('preserves the original parent when opening the comment and answer editors', () => {
+    const options = buildEntryReplyOptions({ ...entry, parentQuestion: { ...entry, _id: 'q1' } }, 'artifact');
+    expect(options.find(item => item.key === 'new-answer')?.to).toBe('/answers/create?question=q1');
+    expect(options.find(item => item.key === 'new-comment')?.to).toBe('/opinions/create?parentId=entry-1&parentType=artifact');
+  });
 });

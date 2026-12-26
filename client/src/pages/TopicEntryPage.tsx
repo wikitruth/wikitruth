@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, Link, useNavigate, useSearchParams } from 'react-router';
+import { useParams, Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import apiService, { ApiRequestError } from '../services/api';
 import LoadingSpinner from '../components/LoadingSpinner';
 import Breadcrumb from '../components/common/Breadcrumb';
 import GeoPatternBackground from '../components/common/GeoPatternBackground';
 import PageHeader from '../components/common/PageHeader';
-import PageTabs from '../components/common/PageTabs';
+import EntrySections from '../components/Entry/EntrySections';
 import EntryList from '../components/common/EntryList';
 import Alert from '../components/common/Alert';
 import TopicEntryRow from '../components/EntryRow/TopicEntryRow';
@@ -42,6 +42,8 @@ function getTopicPath(topic: Partial<LegacyEntity>): string {
 const TopicEntryPage: React.FC = () => {
   const { id, friendlyUrl } = useParams<{ id: string; friendlyUrl?: string }>();
   const navigate = useNavigate();
+  const { pathname, search, hash } = useLocation();
+  const suffix = /\/discussion\/?$/.test(pathname) ? '/discussion' : '';
   const [searchParams] = useSearchParams();
   const [data, setData] = useState<TopicEntryResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -76,10 +78,9 @@ const TopicEntryPage: React.FC = () => {
         setData(result);
         const resolvedTopic = (result?.topic || {}) as Partial<LegacyEntity>;
         if (!isTopicLinkMode && resolvedTopic?._id && resolvedTopic?.friendlyUrl) {
-          const canonicalPath = getTopicPath(resolvedTopic);
-          const currentPath = window.location.pathname;
-          if (currentPath !== canonicalPath) {
-            navigate(canonicalPath, { replace: true });
+          const canonicalPath = getTopicPath(resolvedTopic) + suffix;
+          if (pathname !== canonicalPath) {
+            navigate(canonicalPath + search + hash, { replace: true });
           }
         }
       } catch (err) {
@@ -94,7 +95,7 @@ const TopicEntryPage: React.FC = () => {
             setData(fallbackResult);
             const resolvedTopic = (fallbackResult?.topic || {}) as Partial<LegacyEntity>;
             if (!isTopicLinkMode && resolvedTopic?._id) {
-              navigate(getTopicPath(resolvedTopic), { replace: true });
+              navigate(getTopicPath(resolvedTopic) + suffix + search + hash, { replace: true });
             }
             return;
           } catch (fallbackErr) {
@@ -116,7 +117,7 @@ const TopicEntryPage: React.FC = () => {
     };
 
     void fetchTopicEntry();
-  }, [friendlyUrl, id, isTopicLinkMode, mode, navigate, topicLinkId]);
+  }, [friendlyUrl, id, isTopicLinkMode, mode, navigate, topicLinkId, pathname, suffix, search, hash]);
 
   useEffect(() => {
     const entry = (data?.entry || null) as LegacyEntity | null;
@@ -194,13 +195,6 @@ const TopicEntryPage: React.FC = () => {
       icon: 'exclamation-circle',
       url: `/issues?topic=${encodeURIComponent(String(topic._id || ''))}`,
       count: getCount(topic.childrenCount?.issues?.accepted),
-    },
-    {
-      id: 'comments',
-      title: 'Comments',
-      icon: 'comments-o',
-      url: `/opinions?topic=${encodeURIComponent(String(topic._id || ''))}`,
-      count: getCount(topic.childrenCount?.opinions?.accepted),
     },
   ].filter((tab) => tab.id === 'details' || Number(tab.count || 0) > 0);
 
@@ -351,123 +345,118 @@ const TopicEntryPage: React.FC = () => {
         </div>
       )}
 
-      <PageTabs
-        tabs={tabs}
-        activeTab="details"
-        variant="entry"
-        singleItemMode="heading"
-      />
+      <EntrySections kind="topic" entry={topic} tabs={tabs}>
+        <TopicDetailsContent
+          topic={topic}
+          style={contentStyle}
+          showSeeMore={showSeeMore}
+          expanded={showFullContent}
+          onExpand={() => setShowFullContent(true)}
+        />
 
-      <TopicDetailsContent
-        topic={topic}
-        style={contentStyle}
-        showSeeMore={showSeeMore}
-        expanded={showFullContent}
-        onExpand={() => setShowFullContent(true)}
-      />
+        <EntryOutline keyTopics={keyTopics} keyArguments={keyArguments} />
 
-      <EntryOutline keyTopics={keyTopics} keyArguments={keyArguments} />
+        <div className="wt-related" style={{ marginTop: '20px' }}>
+          <span title="Related Topics">Topics</span>&nbsp;
+          {relatedParentTopic && (
+            <Link to={getTopicPath(relatedParentTopic)}>
+              <span className="wt-label label label-default">{relatedParentTopic.title}</span>
+            </Link>
+          )}
+          {topicLinks.map((link) => (
+            <Link key={link._id} to={getTopicPath(link)}>
+              <span className="wt-label label label-default">{link.title}</span>
+            </Link>
+          ))}
+          {!relatedParentTopic && topicLinks.length === 0 && <span className="text-muted">No linked topics</span>}
+        </div>
 
-      <div className="wt-related" style={{ marginTop: '20px' }}>
-        <span title="Related Topics">Topics</span>&nbsp;
-        {relatedParentTopic && (
-          <Link to={getTopicPath(relatedParentTopic)}>
-            <span className="wt-label label label-default">{relatedParentTopic.title}</span>
-          </Link>
+        <TopicBranchContext
+          isMainTopic={isMainTopic}
+          categories={categories}
+          topics={topics}
+          siblingTopics={siblingTopics}
+        />
+
+        {topics.length > 0 && (
+          <EntryList
+            title="Topics"
+            icon="folder-open"
+            iconColor="text-success-x"
+            count={topic.childrenCount?.topics?.accepted ?? topics.length}
+            moreUrl={(topic.childrenCount?.topics?.accepted ?? topics.length) > 15 ? `/topics/${topic.friendlyUrl}/${topic._id}` : undefined}
+          >
+            {topics.map((t) => (
+              <TopicEntryRow key={t._id} topic={t as unknown as Topic} subtitle={false} />
+            ))}
+          </EntryList>
         )}
-        {topicLinks.map((link) => (
-          <Link key={link._id} to={getTopicPath(link)}>
-            <span className="wt-label label label-default">{link.title}</span>
-          </Link>
-        ))}
-        {!relatedParentTopic && topicLinks.length === 0 && <span className="text-muted">No linked topics</span>}
-      </div>
 
-      <TopicBranchContext
-        isMainTopic={isMainTopic}
-        categories={categories}
-        topics={topics}
-        siblingTopics={siblingTopics}
-      />
+        {args.length > 0 && (
+          <EntryList
+            title="Facts"
+            icon="flash"
+            iconColor="text-primary"
+            count={topic.childrenCount?.arguments?.accepted ?? args.length}
+          >
+            {args.map((arg) => (
+              <ArgumentEntryRow key={arg._id} argument={arg as unknown as Argument} subtitle={false} />
+            ))}
+          </EntryList>
+        )}
 
-      {topics.length > 0 && (
-        <EntryList
-          title="Topics"
-          icon="folder-open"
-          iconColor="text-success-x"
-          count={topic.childrenCount?.topics?.accepted ?? topics.length}
-          moreUrl={(topic.childrenCount?.topics?.accepted ?? topics.length) > 15 ? `/topics/${topic.friendlyUrl}/${topic._id}` : undefined}
-        >
-          {topics.map((t) => (
-            <TopicEntryRow key={t._id} topic={t as unknown as Topic} subtitle={false} />
-          ))}
-        </EntryList>
-      )}
+        {questions.length > 0 && (
+          <EntryList
+            title="Questions"
+            icon="question-circle"
+            iconColor="text-success-x"
+            count={topic.childrenCount?.questions?.accepted ?? questions.length}
+          >
+            {questions.map((q) => (
+              <QuestionEntryRow key={q._id} question={q as unknown as Question} subtitle={false} />
+            ))}
+          </EntryList>
+        )}
 
-      {args.length > 0 && (
-        <EntryList
-          title="Facts"
-          icon="flash"
-          iconColor="text-primary"
-          count={topic.childrenCount?.arguments?.accepted ?? args.length}
-        >
-          {args.map((arg) => (
-            <ArgumentEntryRow key={arg._id} argument={arg as unknown as Argument} subtitle={false} />
-          ))}
-        </EntryList>
-      )}
+        {artifacts.length > 0 && (
+          <EntryList
+            title="Artifacts"
+            icon="paperclip"
+            iconColor="text-muted"
+            count={topic.childrenCount?.artifacts?.accepted ?? artifacts.length}
+          >
+            {artifacts.map((artifact) => (
+              <ArtifactEntryRow key={artifact._id} artifact={artifact as unknown as Artifact} subtitle={true} labels={true} />
+            ))}
+          </EntryList>
+        )}
 
-      {questions.length > 0 && (
-        <EntryList
-          title="Questions"
-          icon="question-circle"
-          iconColor="text-success-x"
-          count={topic.childrenCount?.questions?.accepted ?? questions.length}
-        >
-          {questions.map((q) => (
-            <QuestionEntryRow key={q._id} question={q as unknown as Question} subtitle={false} />
-          ))}
-        </EntryList>
-      )}
+        {issues.length > 0 && (
+          <EntryList
+            title="Issues"
+            icon="exclamation-triangle"
+            iconColor="text-warning"
+            count={topic.childrenCount?.issues?.accepted ?? issues.length}
+          >
+            {issues.map((issue) => (
+              <IssueEntryRow key={issue._id} issue={issue as unknown as Issue} subtitle={false} />
+            ))}
+          </EntryList>
+        )}
 
-      {artifacts.length > 0 && (
-        <EntryList
-          title="Artifacts"
-          icon="paperclip"
-          iconColor="text-muted"
-          count={topic.childrenCount?.artifacts?.accepted ?? artifacts.length}
-        >
-          {artifacts.map((artifact) => (
-            <ArtifactEntryRow key={artifact._id} artifact={artifact as unknown as Artifact} subtitle={true} labels={true} />
-          ))}
-        </EntryList>
-      )}
-
-      {issues.length > 0 && (
-        <EntryList
-          title="Issues"
-          icon="exclamation-triangle"
-          iconColor="text-warning"
-          count={topic.childrenCount?.issues?.accepted ?? issues.length}
-        >
-          {issues.map((issue) => (
-            <IssueEntryRow key={issue._id} issue={issue as unknown as Issue} subtitle={false} />
-          ))}
-        </EntryList>
-      )}
-
-      {opinions.length > 0 && (
-        <EntryList
-          title="Comments"
-          icon="comment"
-          iconColor="text-info"
-          count={topic.childrenCount?.opinions?.accepted ?? opinions.length}
-        >
-          {opinions.map((opinion) => (
-            <OpinionEntryRow key={opinion._id} opinion={opinion as unknown as Opinion} subtitle={false} />
-          ))}
-        </EntryList>
-      )}
+        {opinions.length > 0 && (
+          <EntryList
+            title="Comments"
+            icon="comment"
+            iconColor="text-info"
+            count={topic.childrenCount?.opinions?.accepted ?? opinions.length}
+          >
+            {opinions.map((opinion) => (
+              <OpinionEntryRow key={opinion._id} opinion={opinion as unknown as Opinion} subtitle={false} />
+            ))}
+          </EntryList>
+        )}
+      </EntrySections>
 
       <EntryMetaBlock entry={topic} showLifecycleNotices={false} />
 

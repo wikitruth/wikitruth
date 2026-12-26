@@ -1,4 +1,5 @@
 'use strict';
+import { entryListScope } from './entryListScope';
 import type { FlowUtilsModule } from '../../types/legacyModules';
 
 import type { Router } from 'express';
@@ -45,6 +46,8 @@ type QuestionListResponse = {
 };
 
 type QuestionWriteBody = {
+  argumentId?: string;
+  artifactId?: string;
   title?: unknown;
   description?: unknown;
   content?: unknown;
@@ -98,15 +101,12 @@ async function GET_questions(req: WikitruthRequest, res: WikitruthResponse) {
   flowUtils.setScreeningModel(req, model);
 
   const query: ServiceQuery = {
-    ownerType: constants.OBJECT_TYPES.topic,
+    ...entryListScope('question', req.query),
     private: false,
   };
 
   applyViewModeFilter(req, query as Record<string, unknown>, model.screening?.status);
 
-  if (req.query.topic) {
-    query.ownerId = req.query.topic;
-  }
 
   const questions = await questionsService.getQuestionsList(query, {
     limit: 50,
@@ -208,8 +208,16 @@ async function POST_question_create(req: WikitruthRequest, res: WikitruthRespons
   const references = String(body.references || '').trim();
   const groupId = body.groupId || null;
   const topicOwnerId = body.topicId || body.ownerId || req.query.topic || null;
-  const ownerId = topicOwnerId || groupId || null;
-  const ownerType = topicOwnerId ? constants.OBJECT_TYPES.topic : groupId ? constants.OBJECT_TYPES.group : constants.OBJECT_TYPES.topic;
+  const parentId = body.argumentId || body.artifactId;
+  const parentKind = body.argumentId ? 'argument' : 'artifact';
+  const parent = parentId ? await (body.argumentId ? db.Argument : db.Artifact)
+    .findOne({ _id: parentId, private: false }).lean() : null;
+  if (parentId && (!parent || (body.argumentId && body.artifactId))) {
+    return res.status(400).json({ error: 'Select one public parent fact or artifact.' });
+  }
+  const ownerId = parent?._id || topicOwnerId || groupId || null;
+  const ownerType = parent ? constants.OBJECT_TYPES[parentKind]
+    : topicOwnerId ? constants.OBJECT_TYPES.topic : groupId ? constants.OBJECT_TYPES.group : constants.OBJECT_TYPES.topic;
   const isPrivate = Boolean(body.private);
 
   if (!title || title.length < 3) {
@@ -241,7 +249,7 @@ async function POST_question_create(req: WikitruthRequest, res: WikitruthRespons
     ownerType: ownerType,
     ownerId: ownerId,
     groupId: groupId,
-    categoryId: ownerId,
+    categoryId: parent ? parent.categoryId || parent.ownerId : ownerId,
     createDate: now,
     editDate: now,
     createUserId: req.user._id,

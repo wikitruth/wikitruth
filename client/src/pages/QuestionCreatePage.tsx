@@ -28,6 +28,8 @@ const QuestionCreatePage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const groupId = searchParams.get('group') || undefined;
   const topicIdFromQuery = String(searchParams.get('topic') || searchParams.get('topicId') || '').trim();
+  const argumentId = searchParams.get('argument') || undefined;
+  const artifactId = searchParams.get('artifact') || undefined;
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState(false);
   const { addToast } = useNotification();
@@ -56,6 +58,8 @@ const QuestionCreatePage: React.FC = () => {
         title: values.title,
         description: values.description,
         topicId: values.topicId || undefined,
+        argumentId,
+        artifactId,
         references: values.references,
         private: values.private,
         groupId: groupId,
@@ -154,14 +158,14 @@ const QuestionCreatePage: React.FC = () => {
               error={touched.description ? errors.description : undefined}
             />
 
-            <Input
+            {argumentId || artifactId ? <p>Attached to the selected {argumentId ? 'fact' : 'artifact'}.</p> : <Input
               name="topicId"
               label="Topic ID (optional)"
               value={values.topicId}
               onChange={handleChange}
               onBlur={handleBlur}
               placeholder="Attach this question to a topic"
-            />
+            />}
 
             <TextArea
               name="references"

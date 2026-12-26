@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import LoadingSpinner from '../components/LoadingSpinner';
 import ArtifactEntryRow from '../components/EntryRow/ArtifactEntryRow';
+import { listContext, scopedCreatePath } from '../utils/entryListScope';
 import apiService from '../services/api';
 import type { Artifact } from '../types';
 import type { LegacyEntity, LegacyResponse } from '../types/legacy';
@@ -13,23 +14,24 @@ const ArtifactsPage: React.FC = () => {
   const [data, setData] = useState<LegacyResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const { override: viewMode, effectiveView, defaultLabel, setOverride } = usePageContentVisibility();
+  const { searchParams, override: viewMode, effectiveView, defaultLabel, setOverride } = usePageContentVisibility();
+  const { parent, id: parentId } = listContext(searchParams);
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        setLoading(true);
-        const result = await apiService.getArtifacts(undefined, effectiveView);
-        setData(result);
-      } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : 'Failed to load artifacts');
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchData();
-  }, [effectiveView]);
+    let current = true;
+    setLoading(true);
+    setError(null);
+    void apiService.getArtifacts(parentId, effectiveView, parent)
+      .then(result => {
+        if (current) setData(result);
+      })
+      .catch(() => {
+        if (!current) return;
+        setError('Failed to load artifacts');
+      })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [effectiveView, parentId, parent]);
 
   if (loading) {
     return <LoadingSpinner message="Loading artifacts..." />;
@@ -45,7 +47,7 @@ const ArtifactsPage: React.FC = () => {
         <i className="fa fa-puzzle-piece"></i> Latest Artifacts
       </h1>
       <p>
-        <Link to="/artifacts/create" className="btn btn-primary">
+        <Link to={scopedCreatePath('/artifacts/create', parent, parentId)} className="btn btn-primary">
           <i className="fa fa-plus"></i> Add Artifact
         </Link>
       </p>

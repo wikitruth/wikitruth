@@ -27,7 +27,7 @@ export function structuredDebateEntryPath(
   friendlyUrl: unknown,
 ): string {
   const id = encodeURIComponent(String(entryId || ''));
-  const friendly = encodeURIComponent(String(friendlyUrl || '').trim());
+  const friendly = objectName === 'answer' ? '' : encodeURIComponent(String(friendlyUrl || '').trim());
   const roots: Record<string, string> = {
     topic: 'topics', argument: 'arguments', question: 'questions', answer: 'answers',
     issue: 'issues', opinion: 'opinions', artifact: 'artifacts',

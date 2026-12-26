@@ -1,4 +1,5 @@
 'use strict';
+import { entryListScope } from './entryListScope';
 import type { FlowUtilsModule, ConstantsModule, UtilsModule } from '../../types/legacyModules';
 
 import type { Router } from 'express';
@@ -65,14 +66,11 @@ async function GET_issues(req: WikitruthRequest, res: WikitruthResponse) {
   flowUtils.setScreeningModel(req, model);
   
   const query: Record<string, unknown> = {
-    ownerType: constants.OBJECT_TYPES.topic,
+    ...entryListScope('issue', req.query),
     private: false,
   };
   applyViewModeFilter(req, query, (model.screening as { status?: unknown } | undefined)?.status);
   
-  if (req.query.topic) {
-    query.ownerId = req.query.topic;
-  }
   
   const results = await issuesService.getIssuesList(query, { limit: 50 });
   

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import LoadingSpinner from '../components/LoadingSpinner';
 import AnswerEntryRow from '../components/EntryRow/AnswerEntryRow';
+import { scopedCreatePath } from '../utils/entryListScope';
 import apiService from '../services/api';
 import Breadcrumb from '../components/common/Breadcrumb';
 import PageHeader from '../components/common/PageHeader';
@@ -15,7 +16,6 @@ import EmptyState from '../components/common/EmptyState';
 import { useAuth } from '../context/AuthContext';
 import type { LegacyEntity } from '../types/legacy';
 import type { Answer } from '../types';
-import { useNotification } from '../context/NotificationContext';
 import { ContentVisibilityScope } from '../context/ContentVisibilityContext';
 import { usePageContentVisibility } from '../hooks/usePageContentVisibility';
 
@@ -25,29 +25,28 @@ const AnswersPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('editDate');
-  const { override: viewMode, effectiveView, defaultLabel, setOverride } = usePageContentVisibility();
+  const { searchParams, override: viewMode, effectiveView, defaultLabel, setOverride } = usePageContentVisibility();
+  const parentId = searchParams.get('question') || undefined;
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 20;
-  const { addToast } = useNotification();
   const { user, activeRole } = useAuth();
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        setLoading(true);
-        const result = await apiService.getAnswers(undefined, effectiveView);
-        setAnswers(result?.answers || []);
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : 'Failed to load answers';
-        setError(msg);
-        addToast('danger', msg);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchData();
-  }, [addToast, effectiveView]);
+    let current = true;
+    setLoading(true);
+    setError(null);
+    setCurrentPage(1);
+    void apiService.getAnswers(parentId, effectiveView)
+      .then(result => {
+        if (current) setAnswers(result.answers || []);
+      })
+      .catch(() => {
+        if (!current) return;
+        setError('Failed to load answers');
+      })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [effectiveView, parentId]);
 
   // Filter and sort answers
   const filteredAndSortedAnswers = React.useMemo(() => {
@@ -117,7 +116,7 @@ const AnswersPage: React.FC = () => {
         iconColor="text-primary"
         actions={
           user && activeRole !== 'reader' ? (
-            <Link to="/answers/create" className="btn btn-primary">
+            <Link to={scopedCreatePath('/answers/create', 'question', parentId)} className="btn btn-primary">
               <i className="fa fa-plus"></i> Add Answer
             </Link>
           ) : undefined
